@@ -153,7 +153,8 @@ class Protocol:
 def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: int | None = None,
         noise_scale: float = 1.0, integer_delays: bool = False, step_size: float = 1e-4,
         hidden: int = 10, grad_warmup_ms: int | None = None, state0=None, return_state=False,
-        coupling_mode: str = "laplacian", rest_base: dict | None = None, dtype=torch.float64):
+        coupling_mode: str = "laplacian", rest_base: dict | None = None, clip_stats: bool = False,
+        dtype=torch.float64):
     """Simulate every condition (x n_trials) and return EEG (S, n_trials, C, T).
 
     noise_scale = 0 gives a deterministic run (std_in then has no effect).
@@ -234,6 +235,8 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         Ed1 = torch.gather(hE, 2, i1b).transpose(1, 2)
         return Ed0 + frac.T * (Ed1 - Ed0)               # frac[i, j] -> Ed[b, j, i]
 
+    stats = [0.0, 0] if clip_stats else None
+
     def step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp):
         Ed = delayed(hE)
         if coupling_mode == "laplacian":
@@ -267,6 +270,9 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
             rE = noise + g * coupling + c2 * E_s
             rP_bd = U_BOUND * torch.tanh(P_s / U_BOUND)
             rE_bd = U_BOUND * torch.tanh(rE / U_BOUND)
+            if stats is not None:
+                stats[0] = stats[0] + float((1 - torch.tanh(rE / U_BOUND) ** 2).mean())
+                stats[1] += 1
             if u_amp is not None:
                 rE_bd = rE_bd + k * ki * u_amp
             rI_bd = U_BOUND * torch.tanh(c4 * I_s / U_BOUND)
@@ -294,6 +300,8 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         P, E, I, Pv, Ev, Iv, hE = step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp)
         out.append(S2O_COEF * cy0 * (net.lm_dm @ (E - I))[..., 0] - Y0)     # (B, C)
     eeg = torch.stack(out, dim=-1).view(S, R, C, proto.T)
+    if clip_stats:
+        return eeg, (stats[0] / max(stats[1], 1))
     if return_state:
         return eeg, (torch.stack([P, E, I, Pv, Ev, Iv]), hE)
     return eeg
