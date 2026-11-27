@@ -3,6 +3,11 @@ generalization summary; v0.1 added the Laplace calibration and the 10-node pilot
 =====================================
 
 Status   : internal draft for discussion; not for circulation outside the team.
+CIRCULATED VERSION (2026-11-27): reports/paper_draft.pdf, built by
+           scripts/paper_draft_report.py (draft v0.3). That script is now the single source
+           for the circulated text -- it carries the 2026-11-27 simulator audit and its
+           consequences for section 2.8, which this file predates. Edit the script, rebuild,
+           and keep this file as the working scratch outline.
 Markers  : [TODO] = work or text still needed;  [verify] = check before submission;
            [FIG n] = figure plan in section 7, mapped to existing results.
 Sources  : every number below comes from syn_brain/reports/*.pdf and reports/DECISIONS.md.
