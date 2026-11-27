@@ -1143,3 +1143,57 @@ screen teachers (exact equilibria + delayed linearisation) and redraw unstable o
 the comparison as FOUR arms on the same 8 teachers with 8-10 restarts: Laplacian (fixed),
 non-diffusive plain with drawn g, non-diffusive centred, mismatched; (4) only then decide the
 coupling. Nothing in core/ was changed by this audit.
+
+## 2026-11-27 - N2.6a done; post-fix assessment reverses the N2.5 coupling verdict
+
+Acting on the audit above. Verified it independently three ways before changing anything:
+(1) read `neurofe/models/jansen_rit.py:417` and `core/simulator.py:134-142` -- both hold only the
+delayed neighbour sum per ms and recompute `matmul(dg, E)` every sub-step, while `diffsim.py` held
+both, and the hold is not in diffsim's documented list of five deliberate deviations; (2) re-ran
+`diagnose_selfterm_hold.py` and reproduced every number (t6 1127->1.05, t5 697->0.73, t2 1473->6.6,
+t4 1521->0.42, t3 1856->826 genuine); (3) it resolves a contradiction I had already hit and
+rationalised away -- `core/stability.py` said all 8 rest states were linearly stable while the sims
+diverged, and I explained that with "the pulse escapes the basin" instead of chasing it. The true
+answer is that the analysis described the real system and the simulation did not. t3, the one
+genuine instability, is delay-driven -- exactly the case stability.py documents itself as unable to
+see. Everything reconciles.
+
+**Fix (N2.6a):** `diffsim.py` recomputes the self term per sub-step, written as `-deg * E`
+(bit-identical to `dg @ E` since dg is diagonal, ~3x cheaper, so the 10x-per-ms cost is
+negligible). **Added `tests/test_diffsim.py`** pinning diffsim to `core/simulator.py` at rtol 1e-4.
+Confirmed the test fails with the bug reintroduced (82% of samples mismatched, max rel. diff 0.36);
+a looser magnitude guard did NOT catch it and was removed rather than kept as false assurance.
+Full suite passes. **The missing test, not the one-line hold, is the root cause** -- simulator.py
+was pinned to neurofe while nothing tested diffsim.py, the module that produced every network
+number.
+
+**Post-fix assessment (numbers in `docs/network_study_plan.txt`, "N2.6a DONE + POST-FIX
+ASSESSMENT"). Both headline N2.5 conclusions are reversed:**
+
+1. **The bug inflated apparent Laplacian identifiability**: CRB on the nominal teacher, 8 sites x 3
+   amplitudes, buggy -> fixed: g 0.0033% -> 1.3% (~400x), c2 0.15% -> 7.7% (~50x), mu 0.003% ->
+   0.11% (~37x), c1 2.5% -> 6.9%. The artifact's ~60 Hz resonance was a strong parameter-sensitive
+   signal, so Fisher information was reading a numerical artifact. **The N1 headline "the existing
+   Laplacian is already excellent at network scale" is withdrawn** -- that claim was the main
+   support for my "don't switch couplings" argument.
+2. **With correct semantics, non-diffusive is the MORE identifiable coupling** on the quantities
+   that matter: c1 1.1% vs 6.9%, c2 1.9% vs 7.7%, c3 0.56% vs 1.2%, c4 1.7% vs 2.9%, g 0.68% vs
+   1.3%. Laplacian wins only mu (0.11% vs 0.93%); a, b, k are a wash. Stability: Laplacian 7/8
+   usable (t3 genuinely diverges), ND at g=100 8/8.
+
+**Decision: my 2026-11-27 "do not switch coupling modes" is WITHDRAWN. William's 2026-11-26
+decision (non-diffusive primary, Laplacian kept as the published-pipeline reference arm) stands as
+the operative one**, and is now supported by identifiability evidence as well as the physiological
+argument it was originally made on. Recording this rather than leaving two contradictory entries in
+the log; flagged for William to confirm since it reverses a decision of mine, not his.
+
+Also noted, against the plan's four-arm design: **ND at the teachers' DRAWN g is not a usable arm**
+-- it is nominally stable but its late-window rms is ~0.000 for 6/8 teachers, i.e. saturated and
+dynamically dead, which is the operating-point problem the centred variant is meant to solve. And
+the four-arm N2.6c as written is ~45-50 h of compute (measured: one restart across 8 teachers is
+~78 min at 8-way parallelism), over the standing ~8 h budget rule; a narrowed design is proposed in
+the plan.
+
+**Caveat carried forward:** CRB is local, and "CRB-good but backprop-bad" has been this study's most
+repeated failure mode (teachers 3 and 6, the entire ensemble-wrapper investigation). This
+assessment gates the training comparison; it does not settle it.

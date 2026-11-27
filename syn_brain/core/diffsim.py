@@ -23,6 +23,14 @@ five deliberate differences that the Phase 2 ablation can switch on and off:
    drive (syn_brain/docs/network_study_plan.txt, Part N0).
 
 Everything runs in float64 by default: finite-difference Jacobians need it.
+
+Apart from those five, this module is meant to be numerically equivalent to core/simulator.py
+(which tests/test_simulator.py pins to neurofe's JansenRit.forward). tests/test_diffsim.py
+enforces that equivalence -- it exists because an undocumented sixth deviation (holding the
+Laplacian self term dg @ E for the whole 1 ms sample instead of recomputing it each sub-step)
+went unnoticed for the whole network study and fabricated a g-dependent ~60 Hz instability
+that was mistaken for a property of Laplacian coupling. Add a case to that test before
+introducing any further deliberate deviation.
 """
 
 from __future__ import annotations
@@ -129,7 +137,10 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     dt = step_size
 
     w_n = net.w_n
-    dg = -torch.diag(w_n.sum(1))
+    # Self term -d_i * E_i of the Laplacian. dg is diagonal, so dg @ E is exactly -deg * E
+    # elementwise (checked bit-identical) and ~3x cheaper -- which matters because this is
+    # recomputed on every sub-step below, as neurofe does.
+    deg = w_n.sum(1).view(-1, 1)
     d = net.dist / mu                                    # (N, N) delay in ms
     if integer_delays:
         i0 = d.detach().floor().long()
@@ -162,15 +173,22 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     def step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp):
         Ed = delayed(hE)
         if coupling_mode == "laplacian":
-            coupling = (w_n * Ed).sum(2, keepdim=True) + dg @ E
+            # Only the DELAYED neighbour sum is held per ms (it is a 1 ms-sampled history
+            # buffer); the instantaneous self term is recomputed every sub-step inside the
+            # loop, matching neurofe/models/jansen_rit.py and core/simulator.py. Holding it
+            # for the whole ms turns a high-gain negative self-loop into a delayed one and
+            # fabricates a ~60 Hz divergence that scales with g -- see DECISIONS.md
+            # 2026-11-27 audit and scripts/diagnose_selfterm_hold.py.
+            held = (w_n * Ed).sum(2, keepdim=True)
         else:   # non_diffusive: neighbours send a firing rate (always >= 0), not a potential
             Ed_rate = vmax / (1 + torch.exp(r * (v0 - Ed)))
-            coupling = (w_n * Ed_rate).sum(2, keepdim=True)
+            held = (w_n * Ed_rate).sum(2, keepdim=True)
         for _ in range(hidden):
             if gen is not None:
                 noise = std_in * torch.randn((B, N, 1), generator=gen, dtype=dtype)
             else:
                 noise = 0.0
+            coupling = held - deg * E if coupling_mode == "laplacian" else held
             P_s = vmax / (1 + torch.exp(r * (v0 - (E - I))))
             E_s = vmax / (1 + torch.exp(r * (v0 - c1 * P)))
             I_s = vmax / (1 + torch.exp(r * (v0 - c3 * P)))

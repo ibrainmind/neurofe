@@ -653,6 +653,17 @@ answer):
   2-3-restart pilot above alone took ~40 minutes) -- this should be an
   explicit decision, not an automatic next action.
 
+!! RETRACTED 2026-11-27 -- RERUN REQUIRED. Everything from here to the end of
+!! Part N2.5 was produced by core/diffsim.py BEFORE the self-term hold bug was
+!! found and fixed (see the AUDIT section at the end of this file, and
+!! reports/DECISIONS.md 2026-11-27). The teacher and the student shared the bug
+!! (an inverse crime), so these numbers describe a simulator that does not match
+!! neurofe. 6 of 8 teachers' "divergence" disappears under correct semantics.
+!! Do not quote any number below as a Laplacian result. Specifically retracted:
+!! "no bounded equilibrium at high g", the U_BOUND-is-load-bearing claim, the
+!! g-bias mechanism, and the Laplacian column of every comparison table below.
+!! The fix is in; tests/test_diffsim.py now pins diffsim to core/simulator.py.
+
 FULL N2 GATE, FINAL VERDICT (2026-11-26, William's go-ahead): 8 teachers,
 5-restart ensemble each (the reused clamped single start + 4 fresh random
 restarts, seeds 10-13), full 300 iterations, Laplacian coupling, amp-scale
@@ -1233,3 +1244,96 @@ AUDIT 2026-11-27: SELF-TERM HOLD ARTIFACT (see reports/DECISIONS.md)
   core/simulator.py; N2.6b teacher stability screen; N2.6c four-arm rerun
   (Laplacian fixed / non-diffusive plain, drawn g / non-diffusive centred
   / mismatched), 8 teachers x 8-10 restarts; N2.6d coupling decision.
+
+
+======================================================================
+N2.6a DONE + POST-FIX ASSESSMENT 2026-11-27 (replaces the N2.5 tables)
+======================================================================
+  N2.6a DONE. core/diffsim.py now recomputes the Laplacian self term every
+  sub-step (as -deg * E: dg is diagonal, so this is bit-identical to dg @ E
+  and ~3x cheaper, which keeps the 10x-per-ms cost negligible). Only the
+  DELAYED neighbour sum is still held per ms, matching neurofe.
+  tests/test_diffsim.py added: pins diffsim to core/simulator.py at
+  rtol 1e-4 on a nominal and a high-g teacher. Verified the test actually
+  catches the bug -- with the hold reintroduced both cases fail on 82% of
+  samples (max rel. diff 0.36). A looser "did it blow up" guard did NOT
+  catch it, so it was dropped rather than kept as false assurance.
+  Full suite (6 tests) passes.
+
+  WHY THIS TEST MATTERED: test_simulator.py pinned simulator.py to neurofe,
+  but NOTHING tested diffsim.py -- and diffsim.py produced every network
+  number in this study while the validated simulator sat unused next to it.
+  That gap, not the one-line hold, is the real root cause.
+
+A. TEACHER STABILITY (N2.6b), fixed diffsim, no clip (U_BOUND=1e6),
+   late-window rms of E-I over the training protocol, mV:
+
+     t  drawn_g | Laplacian | ND g=100 | ND drawn_g
+     0      523 |     0.073 |    0.038 |      0.269
+     1      586 |     0.083 |    0.016 |      0.000
+     2     1223 |     0.355 |    0.297 |      0.000
+     3     1206 |  DIVERGES |    0.497 |      0.001
+     4     1461 |     0.027 |    0.002 |      0.000
+     5      881 |     0.072 |    0.010 |      0.000
+     6      750 |     0.104 |    0.212 |      0.000
+     7     1172 |     1.356 |    0.066 |      0.000
+   usable: Laplacian 7/8, ND g=100 8/8, ND drawn_g 8/8
+
+   Laplacian loses exactly one teacher (t3), the genuine instability the
+   audit already identified; the other 6 "divergences" were the artifact.
+   ND at the DRAWN g is nominally "stable" but its late rms is ~0.000 for
+   6/8 teachers -- the dynamics are dead (saturated), not well-behaved.
+   That is the operating-point problem the centred variant exists to fix,
+   and it rules ND-plain-at-drawn-g out as a usable arm on its own.
+
+B. FISHER/CRB (nominal teacher, 8 sites x 3 amplitudes), each coupling at
+   its own calibrated operating point (Laplacian g=1000 nominal, ND g=100):
+
+     param | Laplacian BUGGY | Laplacian FIXED | ND g=100
+       a   |      0.013%     |     0.092%      |  0.1%
+       b   |      0.58%      |     0.62%       |  0.64%
+       g   |      0.0033%    |     1.3%        |  0.68%
+       c1  |      2.5%       |     6.9%        |  1.1%
+       c2  |      0.15%      |     7.7%        |  1.9%
+       c3  |      1.1%       |     1.2%        |  0.56%
+       c4  |      2.7%       |     2.9%        |  1.7%
+       mu  |      0.003%     |     0.11%       |  0.93%
+       k   |      0.07%      |     0.088%      |  0.087%
+
+   TWO CONCLUSIONS, BOTH REVERSING THE N2.5 VERDICT:
+
+   1. The bug INFLATED apparent Laplacian identifiability, badly: g by
+      ~400x, c2 by ~50x, mu by ~37x, c1 by ~2.8x. The artifact's ~60 Hz
+      oscillation was a strong, highly parameter-sensitive signal, so the
+      Fisher information was reading a numerical resonance, not the model.
+      The N1 headline "the existing Laplacian is already excellent at
+      network scale" -- which is what motivated the whole "don't switch"
+      argument -- is withdrawn.
+   2. With correct semantics NON-DIFFUSIVE IS THE MORE IDENTIFIABLE
+      COUPLING on exactly the quantities this study cares about: c1 6.3x
+      better, c2 4.1x, c4 1.7x, c3 2.1x, and g 1.9x better. Laplacian wins
+      only mu (0.11% vs 0.93%); a, b, k are a wash. The E/I loop gains --
+      the primary scientific target of both study phases -- are uniformly
+      better under non-diffusive coupling.
+
+   This now agrees with the physiological argument in William's 2026-11-26
+   decision, from fully independent evidence. Two separate lines (what the
+   model should be, and what the data can identify) point the same way.
+
+   CAVEAT, and it is this study's most repeated lesson: CRB is a local
+   bound and CRB-good has repeatedly NOT meant backprop-recovers here
+   (teacher 3, teacher 6, the whole ensemble-wrapper investigation). This
+   assessment GATES the training comparison; it does not replace it.
+
+C. REVISED N2.6c (was ~45-50 h of compute, over the CLAUDE.md budget rule):
+   the assessment above kills one arm outright and narrows the rest.
+     - DROP "ND plain at drawn g": dynamics are dead for 6/8 teachers.
+     - KEEP Laplacian (fixed) as the reference arm -- William's 2026-11-26
+       decision already scopes it to one published-pipeline comparison, so
+       it does not need the full restart budget.
+     - PRIMARY: ND g=100 (or per-teacher calibrated g), full restarts.
+     - PILOT, not full arm: ND centred (needs N3.0 implementation first).
+     - Mismatched: run LAST and with fewer teachers. It quantifies a
+       caveat, it does not choose the coupling.
+   Suggested order: implement centred (N3.0) -> Fisher-gate centred vs
+   plain (minutes) -> train only the winner + Laplacian reference.
