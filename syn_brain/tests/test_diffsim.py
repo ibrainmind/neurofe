@@ -66,3 +66,36 @@ def test_matches_simulator_high_g_teacher():
     """
     ours, ref = _run_both(seed=4)
     np.testing.assert_allclose(ours, ref, rtol=1e-4, atol=1e-5)
+
+
+def test_centred_coupling_rest_is_independent_of_g():
+    """The defining property of coupling_mode="non_diffusive_centred" (N3.0 unit check).
+
+    At rest every coupling term is S_bar - S_bar = 0, so the resting state must not move when
+    g changes. Plain non-diffusive fails this by construction (its standing drive g*d_i*S_bar
+    grows with g, which is what drives the network into saturation at the teachers' drawn g).
+    """
+    anat = load_anatomy(10)
+    net = ds.Net.from_anatomy(anat)
+    ki = site_weights(anat, centre=2)[:, 0][None, :]
+    base = {n: float(ds.NOMINAL_EFF[n]) for n in ds.PARAM_NAMES}
+
+    def rest_eeg(mode, g):
+        theta = {n: torch.tensor(g if n == "g" else base[n], dtype=torch.float64)
+                 for n in ds.PARAM_NAMES}
+        proto = ds.Protocol(ki=ki, amp=np.array([0.0]), pulse=(10, 11), T=50, warmup_ms=2000)
+        with torch.no_grad():
+            return float(ds.run(theta, net, proto, noise_scale=0.0, coupling_mode=mode)[0, 0, 0, -1])
+
+    centred = [rest_eeg("non_diffusive_centred", g) for g in (100.0, 1000.0, 5000.0)]
+    assert max(centred) - min(centred) < 1e-9, f"centred rest moved with g: {centred}"
+
+    plain = [rest_eeg("non_diffusive", g) for g in (100.0, 1000.0, 5000.0)]
+    assert max(plain) - min(plain) > 1e-3, "plain non-diffusive should be g-dependent at rest"
+
+
+def test_resting_rate_matches_stability_solver():
+    from syn_brain.core import stability as st
+    roots = st.quiet_fixed_point(ds.NOMINAL_EFF)
+    assert len(roots) == 1
+    np.testing.assert_allclose(ds.resting_state(), roots[0], rtol=1e-6)

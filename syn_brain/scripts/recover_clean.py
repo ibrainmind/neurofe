@@ -47,9 +47,9 @@ def main():
     ap.add_argument("--iters", type=int, default=200)
     ap.add_argument("--lr", type=float, default=0.03)
     ap.add_argument("--integer-delays", action="store_true")
-    ap.add_argument("--coupling-mode", default="laplacian", choices=["laplacian", "non_diffusive"],
+    ap.add_argument("--coupling-mode", default="laplacian", choices=["laplacian", "non_diffusive", "non_diffusive_centred"],
                      help="TEACHER's coupling mode -- the actual data-generating process")
-    ap.add_argument("--student-coupling-mode", default=None, choices=["laplacian", "non_diffusive"],
+    ap.add_argument("--student-coupling-mode", default=None, choices=["laplacian", "non_diffusive", "non_diffusive_centred"],
                      help="STUDENT's assumed coupling mode when fitting; defaults to match "
                           "--coupling-mode (the usual case). Set differently to test model "
                           "misspecification robustness -- e.g. a non_diffusive (bounded, more "

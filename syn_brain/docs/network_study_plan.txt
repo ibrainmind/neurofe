@@ -1337,3 +1337,97 @@ C. REVISED N2.6c (was ~45-50 h of compute, over the CLAUDE.md budget rule):
        caveat, it does not choose the coupling.
    Suggested order: implement centred (N3.0) -> Fisher-gate centred vs
    plain (minutes) -> train only the winner + Laplacian reference.
+
+
+======================================================================
+N3.0 DONE + FISHER GATE 2026-11-27: centred coupling wins, with a
+constraint on HOW S_bar may be defined
+======================================================================
+  Implemented coupling_mode="non_diffusive_centred" in core/diffsim.py:
+      g * sum_j w_ij * ( S(E_j(t - d_ij)) - S_bar )
+  S_bar = resting_rate() = S(E_rest) of an isolated undriven node
+  (0.240834 at nominal; diffsim.resting_state() agrees with
+  core/stability.quiet_fixed_point() to 6 decimals, asserted in
+  tests/test_diffsim.py).
+
+  N3.0 UNIT CHECK PASSES EXACTLY. Resting EEG vs g (no stimulus):
+      laplacian              g=100/1000/5000 spread 2.95e-02
+      non_diffusive          spread 5.30e-01
+      non_diffusive_centred  spread 0.00e+00   <-- exact
+  One implementation subtlety, found by the check failing first: the state
+  and the delay buffer must START at the isolated-node rest. Starting from
+  zeros leaves the buffer BELOW the centring point, so coupling opens
+  negative, pushes E down, lowers S(E) further and runs away downward at
+  large g -- the resting state then depends on g, the very thing centring
+  exists to prevent. Fixed; the other two modes are unaffected.
+
+A. FISHER GATE (nominal teacher, 8 sites x 3 amplitudes, CRB rel.SE):
+
+   param | lap g=1000 | ND g=100 | centred g=100 | centred g=1000
+     a   |   0.092%   |  0.1%    |    0.11%      |   0.087%
+     b   |   0.62%    |  0.64%   |    0.78%      |   0.26%
+     g   |   1.3%     |  0.68%   |    0.79%      |   0.96%
+     c1  |   6.9%     |  1.1%    |    2.7%       |   0.067%
+     c2  |   7.7%     |  1.9%    |    2.5%       |   0.023%
+     c3  |   1.2%     |  0.56%   |    1.4%       |   0.01%
+     c4  |   2.9%     |  1.7%    |    3.2%       |   0.26%
+     mu  |   0.11%    |  0.93%   |    1.2%       |   0.2%
+     k   |   0.088%   |  0.087%  |    0.09%      |   0.087%
+
+   VERDICT: centred coupling at HIGH g wins decisively on the loop gains --
+   c1 100x better than Laplacian and 16x better than plain ND, c2 330x/83x,
+   c3 120x/56x, c4 11x/6.5x -- and is also best on b. It gives up a little
+   on g (0.96% vs ND's 0.68%) and on mu (0.2% vs Laplacian's 0.11%), both
+   of which remain excellent in absolute terms.
+
+   WHERE THE WIN COMES FROM, which matters for interpreting it: at MATCHED
+   g=100 centred is roughly the same as plain ND (slightly worse on some
+   entries). The advantage is not the centring term per se -- it is that
+   centring UNLOCKS the high-g regime. Plain ND cannot be run at g=1000
+   (its standing drive saturates the network) and the Laplacian can only
+   get there through the self-feedback term. More coupling gain means more
+   inter-node information flow constraining the loop gains, and centred is
+   the only one of the three that can use it.
+
+B. TEACHER STABILITY at the drawn g (fixed diffsim, no clip, late rms mV):
+   centred with S_bar frozen at NOMINAL kills 3 of 8 teachers (t2 0.000,
+   t3 0.001, t6 0.000 -- saturated, no dynamics left), because an
+   off-nominal teacher's own rest is not the nominal rest, leaving a
+   standing drive g*d_i*(S_teacher - S_bar_nominal).
+   Centring each teacher on ITS OWN rest fixes that completely: all 8 alive
+   (0.026 to 2.170), at their drawn g, with no g calibration at all.
+
+C. BUT SELF-REFERENCED S_bar IS NOT USABLE FOR FITTING. Making S_bar a
+   function of theta breaks the gradient, because resting_state() is a
+   numpy fixed-point iteration autograd cannot see through. Measured
+   (scripts in scratchpad, autograd vs central finite difference of the
+   full loss):
+       frozen S_bar      : autograd matches FD to 0.00% at h=1e-7  (exact)
+       self-referenced   : autograd d/dlog(a) = +205.8, true = -0.0228
+                           ratio -9.0e3, stable across h=1e-7..1e-4
+   Changing `a` moves the dynamics AND the centring point and the two very
+   nearly cancel, so the true sensitivity is tiny; autograd sees only the
+   dynamics half, with the WRONG SIGN. Training on that would have produced
+   exactly the "CRB-good-but-backprop-bad" signature this study keeps
+   hitting, and would have been near-impossible to attribute.
+   (The 6-9% autograd-vs-FD gap first seen for the frozen case at h=1e-5
+   was pure FD truncation -- this loss is extremely curved in `a`: FD error
+   206% at h=1e-4, 1704% at h=1e-3. Checked before concluding.)
+
+D. CONSEQUENCE FOR THE DESIGN. S_bar must be a CONSTANT. So the operating
+   point has to be bought some other way:
+     - frozen nominal S_bar + per-teacher g, chosen by a stability scan to
+       be the largest g that keeps that teacher's dynamics alive. Keeps
+       gradients exact, keeps the high-g CRB benefit where attainable, and
+       needs one cheap scan per teacher. RECOMMENDED.
+     - frozen nominal S_bar + g=100 for all: safe (8/8 alive) but throws
+       away the entire advantage (centred g=100 ~ plain ND g=100).
+     - frozen PER-TEACHER S_bar (constant, but set from the teacher's own
+       rest): gradients exact and all teachers alive, but the student would
+       be handed a constant derived from the teacher's true parameters --
+       the same class of ground-truth leak the adversarial review flagged
+       in --amp-scale-by-k. Only acceptable if that leak is declared.
+
+   NEXT STEP (cheap, before any training): per-teacher max-safe-g scan
+   under centred coupling with frozen nominal S_bar, then the training
+   comparison on the arms that survive.

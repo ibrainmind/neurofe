@@ -14,13 +14,21 @@ five deliberate differences that the Phase 2 ablation can switch on and off:
    That makes finite differences and trial-averaged gradients smooth.
 4. A leading batch axis holds (condition x trial): each condition can have its own
    stimulation mask `ki` and pulse amplitude.
-5. Coupling can be the Laplacian neurofe uses (`coupling_mode="laplacian"`, the
-   default -- zero mean drive when every node rests at the same state, see
-   docs/background_drive_note.txt) or non-diffusive (`coupling_mode="non_diffusive"`):
-   g * sum_j w_ij * S(E_j(t - d_ij)) -- neighbours send a firing rate, which is
-   positive, so a node's mean drive grows with g and its degree, letting the network
-   itself push nodes toward the firing state instead of requiring an external tonic
-   drive (syn_brain/docs/network_study_plan.txt, Part N0).
+5. Coupling is one of three forms (syn_brain/docs/network_study_plan.txt, Parts N0/N3.0):
+   - "laplacian" (default, what neurofe does):
+       g * ( sum_j w_ij * E_j(t - d_ij)  -  d_i * E_i(t) )
+     Zero drive at rest, but the self term is a high-gain negative FEEDBACK loop.
+   - "non_diffusive":
+       g * sum_j w_ij * S(E_j(t - d_ij))
+     Neighbours send a bounded firing rate rather than an unbounded potential. But S is
+     positive, so each node carries a standing drive g*d_i*S_bar that grows with g and
+     with degree: raising g walks the network up its own sigmoid into saturation
+     (measured: dynamics die for 6/8 teachers at drawn g), and nodes of different degree
+     sit at different operating points.
+   - "non_diffusive_centred":
+       g * sum_j w_ij * ( S(E_j(t - d_ij)) - S_bar )
+     Zero drive at rest like the Laplacian, bounded like non_diffusive, and -- because
+     S_bar is a CONSTANT rather than the node's own state -- with no self-feedback loop.
 
 Everything runs in float64 by default: finite-difference Jacobians need it.
 
@@ -48,6 +56,44 @@ DELAYS_MAX = 500
 
 PARAM_NAMES = ("a", "b", "g", "c1", "c2", "c3", "c4", "std_in", "mu", "k")
 NOMINAL_EFF = nominal_effective()
+
+
+_REST_CACHE: dict = {}
+
+
+def resting_state(base: dict | None = None) -> tuple[float, float, float]:
+    """(P, E, I) of an isolated, undriven node at rest.
+
+    Damped fixed-point iteration on the same clipped equations the simulator integrates;
+    agrees with core/stability.quiet_fixed_point() to 6 decimals at nominal (0.001947,
+    0.671926, 2.532732). Cached -- the iteration takes ~0.4 s and depends only on the
+    parameter set, not on the run.
+    """
+    base = base or NOMINAL_EFF
+    key = tuple(round(float(base[n]), 12) for n in ("a", "b", "c1", "c2", "c3", "c4"))
+    if key in _REST_CACHE:
+        return _REST_CACHE[key]
+    vmax, v0, r = FIXED_RAW["vmax"], FIXED_RAW["v0"], FIXED_RAW["r"]
+    A, Bg = FIXED_RAW["A"], FIXED_RAW["B"]
+
+    def S(v):
+        return vmax / (1 + np.exp(r * (v0 - v)))
+
+    P = E = I = 0.0
+    for _ in range(60000):
+        Pn = A / base["a"] * U_BOUND * np.tanh(S(E - I) / U_BOUND)
+        En = A / base["a"] * U_BOUND * np.tanh(base["c2"] * S(base["c1"] * P) / U_BOUND)
+        In = Bg / base["b"] * U_BOUND * np.tanh(base["c4"] * S(base["c3"] * P) / U_BOUND)
+        P, E, I = 0.98 * P + 0.02 * Pn, 0.98 * E + 0.02 * En, 0.98 * I + 0.02 * In
+    _REST_CACHE[key] = (float(P), float(E), float(I))
+    return _REST_CACHE[key]
+
+
+def resting_rate(base: dict | None = None) -> float:
+    """S(E_rest): the S_bar subtracted by `coupling_mode="non_diffusive_centred"` (0.240834
+    at nominal)."""
+    vmax, v0, r = FIXED_RAW["vmax"], FIXED_RAW["v0"], FIXED_RAW["r"]
+    return float(vmax / (1 + np.exp(r * (v0 - resting_state(base)[1]))))
 
 
 def theta_from_z(z: torch.Tensor, names=PARAM_NAMES, base: dict | None = None) -> dict:
@@ -107,7 +153,7 @@ class Protocol:
 def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: int | None = None,
         noise_scale: float = 1.0, integer_delays: bool = False, step_size: float = 1e-4,
         hidden: int = 10, grad_warmup_ms: int | None = None, state0=None, return_state=False,
-        coupling_mode: str = "laplacian", dtype=torch.float64):
+        coupling_mode: str = "laplacian", rest_base: dict | None = None, dtype=torch.float64):
     """Simulate every condition (x n_trials) and return EEG (S, n_trials, C, T).
 
     noise_scale = 0 gives a deterministic run (std_in then has no effect).
@@ -115,11 +161,18 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     without autograd and only the last grad_warmup_ms are differentiated. Starting from
     a settled state, that is enough to carry the parameter dependence of the baseline.
     state0: optional (hx, hE) to start from instead of the fixed small initial state.
-    coupling_mode: "laplacian" (neurofe's default, zero mean drive) or "non_diffusive"
-    (g * sum_j w_ij * S(E_j delayed), a positive, degree-weighted mean drive).
+    coupling_mode: "laplacian" (neurofe's default, zero mean drive), "non_diffusive"
+    (g * sum_j w_ij * S(E_j delayed), a positive, degree-weighted mean drive), or
+    "non_diffusive_centred" (g * sum_j w_ij * (S(E_j delayed) - S_bar), zero mean drive at
+    rest without the Laplacian's self-feedback term -- see resting_rate()).
+    rest_base: parameter set whose resting rate defines S_bar for the centred mode. Default
+    None = nominal, i.e. S_bar is a CONSTANT, not a function of the fitted theta: the student
+    does not get to move the centring point while fitting, and every teacher is centred at the
+    same reference. Pass a dict to centre on a specific parameter set instead.
     """
-    if coupling_mode not in ("laplacian", "non_diffusive"):
-        raise ValueError(f"coupling_mode must be 'laplacian' or 'non_diffusive', got {coupling_mode!r}")
+    if coupling_mode not in ("laplacian", "non_diffusive", "non_diffusive_centred"):
+        raise ValueError("coupling_mode must be 'laplacian', 'non_diffusive' or "
+                         f"'non_diffusive_centred', got {coupling_mode!r}")
     S, R, N, C = proto.n_cond, n_trials, net.n, net.c
     B = S * R
     gen = None
@@ -141,6 +194,7 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     # elementwise (checked bit-identical) and ~3x cheaper -- which matters because this is
     # recomputed on every sub-step below, as neurofe does.
     deg = w_n.sum(1).view(-1, 1)
+    s_bar = resting_rate(rest_base) if coupling_mode == "non_diffusive_centred" else 0.0
     d = net.dist / mu                                    # (N, N) delay in ms
     if integer_delays:
         i0 = d.detach().floor().long()
@@ -157,6 +211,16 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     if state0 is None:
         x = torch.zeros((6, B, N, 1), dtype=dtype)       # P, E, I, Pv, Ev, Iv
         hE = torch.zeros((B, N, DELAYS_MAX), dtype=dtype)
+        if coupling_mode == "non_diffusive_centred":
+            # Start at the isolated-node rest, which is what the centring reference S_bar is
+            # defined against. Starting from zeros instead leaves the delay buffer BELOW the
+            # centring point, so the coupling opens negative, pushes E down, lowers S(E)
+            # further, and runs away downward at large g -- the resting state then depends on
+            # g, which is the very thing centring exists to prevent. The other two modes are
+            # unaffected (their coupling is zero when the whole network sits at one value).
+            P0, E0, I0 = resting_state(rest_base)
+            x[0], x[1], x[2] = P0, E0, I0
+            hE = hE + E0
     else:
         x, hE = state0
         x = x.repeat_interleave(R, dim=1) if x.shape[1] == S else x
@@ -182,6 +246,14 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
             held = (w_n * Ed).sum(2, keepdim=True)
         else:   # non_diffusive: neighbours send a firing rate (always >= 0), not a potential
             Ed_rate = vmax / (1 + torch.exp(r * (v0 - Ed)))
+            if coupling_mode == "non_diffusive_centred":
+                # Subtract the resting rate so the coupling transmits only DEPARTURES from
+                # rest: at rest every term is S_bar - S_bar = 0, so (a) raising g no longer
+                # walks the network up its own sigmoid into saturation, and (b) the operating
+                # point stops depending on node degree. S_bar is a constant, so unlike the
+                # Laplacian's -d_i*E_i this adds no self-feedback loop -- that loop is what
+                # the 1 ms hold destabilised (DECISIONS.md 2026-11-27).
+                Ed_rate = Ed_rate - s_bar
             held = (w_n * Ed_rate).sum(2, keepdim=True)
         for _ in range(hidden):
             if gen is not None:

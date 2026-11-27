@@ -80,7 +80,7 @@ def main():
     ap.add_argument("--n-nodes", type=int, default=10)
     ap.add_argument("--h", type=float, default=1e-4, help="finite-difference step in log space")
     ap.add_argument("--sigma", type=float, default=REAL_BASELINE_STD_UV)
-    ap.add_argument("--coupling-mode", default="laplacian", choices=["laplacian", "non_diffusive"],
+    ap.add_argument("--coupling-mode", default="laplacian", choices=["laplacian", "non_diffusive", "non_diffusive_centred"],
                     help="laplacian = neurofe's zero-mean coupling (default); non_diffusive = "
                          "g*sum w_ij*S(E_j), gives nodes a non-zero mean drive (network_study_plan.txt N0.1)")
     ap.add_argument("--g-override", type=float, default=None,

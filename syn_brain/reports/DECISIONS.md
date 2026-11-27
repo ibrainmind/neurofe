@@ -1197,3 +1197,55 @@ the plan.
 **Caveat carried forward:** CRB is local, and "CRB-good but backprop-bad" has been this study's most
 repeated failure mode (teachers 3 and 6, the entire ensemble-wrapper investigation). This
 assessment gates the training comparison; it does not settle it.
+
+## 2026-11-27 - N3.0 done: centred coupling implemented; Fisher gate picks it, and rules out a self-referenced centring point
+
+Implemented `coupling_mode="non_diffusive_centred"` (`g * sum_j w_ij * (S(E_j delayed) - S_bar)`)
+with `S_bar = resting_rate()`, the isolated-node resting firing rate (0.240834 at nominal;
+`diffsim.resting_state()` agrees with `core/stability.quiet_fixed_point()` to 6 decimals, asserted
+in a test). Numbers in `docs/network_study_plan.txt`, "N3.0 DONE + FISHER GATE".
+
+**N3.0 unit check passes exactly** -- resting EEG is invariant to g (spread 0.00e+00, vs 5.30e-01
+for plain non-diffusive). It did NOT pass on the first attempt, and the reason is worth recording:
+the state and delay buffer must start at the isolated-node rest. Starting from zeros leaves the
+buffer below the centring point, the coupling opens negative, pushes E down, lowers S(E) further,
+and runs away downward at large g -- i.e. the resting state depends on g, exactly what centring
+exists to prevent. Fixed; the other two modes are unaffected.
+
+**Fisher gate verdict: centred coupling at high g wins decisively** on the loop gains -- c1 0.067%
+vs Laplacian 6.9% and plain-ND 1.1%; c2 0.023% vs 7.7%/1.9%; c3 0.01% vs 1.2%/0.56%; c4 0.26% vs
+2.9%/1.7% -- and is best on b. It gives up a little on g (0.96% vs ND 0.68%) and mu (0.2% vs
+Laplacian 0.11%), both still excellent.
+
+**Where the win comes from, which changes how to read it:** at MATCHED g=100 centred is about the
+same as plain ND. The advantage is not the centring term itself -- it is that centring *unlocks the
+high-g regime*. Plain ND cannot run at g=1000 (its standing drive saturates the network) and the
+Laplacian only reaches it through the self-feedback term that caused all of this week's trouble.
+More coupling gain means more inter-node information constraining the loop gains, and centred is
+the only one of the three that can use it.
+
+**A self-referenced S_bar (recomputed from the current theta) is RULED OUT for fitting**, which is
+the most important finding here. Centring each teacher on its own rest keeps all 8 teachers alive at
+their drawn g (vs 3 of 8 going saturated-dead under frozen nominal S_bar), so it was the attractive
+option -- but it makes S_bar a function of theta computed by a numpy fixed-point iteration autograd
+cannot see through. Measured against a central finite difference of the full loss: frozen S_bar
+matches autograd to 0.00% at h=1e-7 (exact), while self-referenced gives autograd +205.8 against a
+true gradient of -0.0228 -- **wrong by 9.0e3 and wrong in sign**, stable across h=1e-7..1e-4.
+Changing `a` moves both the dynamics and the centring point and the two nearly cancel, so the true
+sensitivity is tiny and autograd sees only the dynamics half. **Training on this would have produced
+exactly the "CRB-good-but-backprop-bad" signature this study has chased repeatedly, and would have
+been very hard to attribute.** Checked the frozen case properly too: its apparent 6-9% gap at
+h=1e-5 was finite-difference truncation (this loss is extremely curved in `a` -- FD error reaches
+206% at h=1e-4), not a bug.
+
+**Decision: S_bar must be a constant.** The operating point therefore has to be bought another way.
+Recommended: frozen nominal S_bar plus a per-teacher g set by a cheap stability scan to the largest
+value that keeps that teacher alive -- gradients stay exact and the high-g benefit is kept where
+it is attainable. The alternatives are g=100 for everyone (safe, but discards the whole advantage)
+or a frozen per-teacher S_bar derived from the teacher's true rest (gradients fine, all teachers
+alive, but it hands the student a constant computed from ground truth -- the same class of leak the
+adversarial review flagged in `--amp-scale-by-k`, and only acceptable if declared).
+
+Next step, cheap and before any training: the per-teacher max-safe-g scan, then the training
+comparison. Standing caveat unchanged -- CRB gates, it does not decide; every arm above still has
+to be confirmed by actual recovery.
