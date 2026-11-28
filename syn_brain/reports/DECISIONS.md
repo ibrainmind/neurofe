@@ -1249,3 +1249,49 @@ adversarial review flagged in `--amp-scale-by-k`, and only acceptable if declare
 Next step, cheap and before any training: the per-teacher max-safe-g scan, then the training
 comparison. Standing caveat unchanged -- CRB gates, it does not decide; every arm above still has
 to be confirmed by actual recovery.
+
+## 2026-11-27 - neurofe's coupling does not match the equations in the papers it implements (STOP-AND-ASK)
+
+William asked what the literature actually specifies for JR network coupling. Read
+`literature/Momi2023_eLife` (the JR TMS-EEG paper this study critiques), `Griffiths2022`
+(the fitting-method paper) and `Momi2025`, against `neurofe/models/jansen_rit.py`. Full note:
+`docs/coupling_in_the_literature.txt`.
+
+**Momi 2023 eq. 11 specifies `conn_j(t) = S( sum_{k!=j} a_jk x_k1(t - m_jk) )`** -- the JR sigmoid
+is the OUTERMOST operation, so the coupling is bounded in [0, e0] no matter the global gain or what
+the neighbours are doing. `a_jk` is the connectome Laplacian rescaled by the matrix norm. Their
+eq. 6 drives the excitatory population with `(He/tau_e)(p + conn_j)`, and their results section
+reports fitting BOTH "the global gain" AND "the mean input firing rate" per subject.
+
+**neurofe computes `g * ( sum_k w_jk E_k(delayed) - d_j E_j(t) )`** -- no outer sigmoid, and no
+mean input p at all. So two substantive differences from the published equations (plus a third,
+flagged as uncertain: the paper couples `x_k1`, which by its own eq. 5 is the *derivative* of the
+excitatory PSP, where neurofe couples the PSP; that may be a notation slip in the paper).
+
+**This matters because almost the entire N2.5/N2.6 investigation concerned a failure mode the
+paper's own formulation would have prevented.** "No bounded equilibrium at high g", the U_BOUND
+saturation, and the g bias are all consequences of an *unbounded* coupling term; with an outer
+sigmoid, `g*conn` cannot exceed `g*e0` and the coupling pathway would never approach the 500-unit
+clip. Relatedly, the "no mean drive, so every node sits in the quiet near-linear state" problem
+that motivated this whole line of work (`docs/background_drive_note.txt`) is a neurofe-vs-paper
+gap, not a property of the published model -- which has p and estimates it. And the bounded
+rate-based couplings we built as a *fix* are structurally closer to the published specification
+than neurofe's raw Laplacian is; they differ from it mainly in where the sigmoid sits (per source
+for ours, on the summed input for theirs).
+
+**Caveat on the strength of this claim:** `syn_brain/external/pytepfit` vendors only data, no
+source, so this is a code-vs-PAPER comparison. It is entirely possible that PyTepFit's own code
+also omits the sigmoid and that neurofe is a faithful port of the code rather than of the
+equations. That distinction changes how we describe it and should be settled by fetching the
+PyTepFit repository.
+
+**Decision: stopping to ask, per CLAUDE.md condition 2** ("the existing framework's code
+contradicts a paper description in a way that changes what we are testing"). The specific
+question is what the planned Laplacian "published pipeline reference arm" should be a reference
+*for*: neurofe's as-shipped coupling (what the team's code does and what Phase 1 failed with), or
+the papers' sigmoid-wrapped coupling (what the publications claim). My recommendation is the
+as-shipped form -- the critique target is the pipeline as used -- but labelled as such, with the
+discrepancy reported as a finding in its own right. Also open: whether to add the mean input p,
+which the published model has and ours does not. **Not starting the reference arm until this is
+settled, because the answer determines what it measures.** Nothing in `core/` was changed by this
+review; the centred-coupling arm launched at 09:41 is still running.

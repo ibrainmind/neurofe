@@ -1,0 +1,150 @@
+HOW NETWORKED JANSEN-RIT SIMULATORS SET THE COUPLING -- AND WHAT neurofe ACTUALLY DOES
+=======================================================================================
+
+Date    : 2026-11-27
+Why     : the N2.5/N2.6 investigation (docs/network_study_plan.txt) has spent several days on
+          coupling form, stability and saturation. Before choosing a coupling we should know
+          what the source papers specify. Sources read: literature/Momi2023_eLife (the JR
+          TMS-EEG paper this study is a critique of), literature/Griffiths2022 (the fitting
+          method paper), literature/Momi2025_NatCommun. Code read: neurofe/models/jansen_rit.py,
+          syn_brain/core/simulator.py, syn_brain/core/diffsim.py.
+Status  : FINDING, needs William's ruling (CLAUDE.md stop-and-ask condition 2: "the existing
+          framework's code contradicts a paper description in a way that changes what we are
+          testing").
+
+
+1. WHAT MOMI 2023 SPECIFIES
+----------------------------
+
+Their JR network, for region j (eq. 5-11 of the paper):
+
+    x_j1' = (He/tau_e) * ( p + conn_j )  +  C1*S(C2*v_j3)  -  (2/tau_e)*x_j1  -  (1/tau_e^2)*v_j1
+
+    conn_j(t) = S( sum_{k != j}  a_jk * x_k1(t - m_jk) )                         ... eq. 11
+
+with:
+  * S(.) the standard JR sigmoid (wave-to-pulse operator), bounded in [0, e0].
+  * A = a_jk the connectome "prepared numerically ... by first taking the matrix Laplacian,
+    and second by scalar division of all entries by the matrix norm, which ensures that the
+    matrix is linearly stable (all eigenvalues have negative real part except one zero)".
+    "The Laplacian sets each row sum (each node's weighted in-degree) to zero by subtracting
+    row sums from diagonal."
+  * m_jk the per-connection delay (tract length / conduction velocity).
+  * p a separate MEAN INPUT term entering the same excitatory population.
+
+Fitted free parameters reported in their results include BOTH "the global gain" AND "the mean
+input firing rate" (section 2.3 of the paper). So p is not a fixed nuisance constant in the
+published model -- it is estimated per subject.
+
+THE STRUCTURAL POINT: the sigmoid is the OUTERMOST operation on the coupling. Whatever the
+global gain and whatever the neighbours are doing, conn_j is bounded in [0, e0]. The coupling
+term physically cannot run away.
+
+
+2. WHAT neurofe IMPLEMENTS
+---------------------------
+
+neurofe/models/jansen_rit.py (lines 395, 416-417), mirrored exactly by core/simulator.py and
+(after the 2026-11-27 fix) core/diffsim.py:
+
+    LEd = sum_k w_jk * E_k(t - d_jk)
+    rE  = E_noise  +  g * ( LEd + (dg @ E) )  +  c2 * S(c1 * P)          dg = -diag(row sums)
+
+i.e. coupling = g * ( sum_k w_jk E_k(delayed)  -  d_j E_j(t) ).
+
+Three differences from the published equations:
+
+  (a) NO OUTER SIGMOID. The paper has conn = S(sum ...); neurofe has the raw weighted sum.
+      The paper's coupling is bounded by e0 (~2.5-5 in these units); neurofe's grows without
+      limit in E and is multiplied by g on top.
+
+  (b) NO MEAN INPUT p. The paper has (p + conn_j) and fits p per subject. neurofe has no
+      background drive at all -- already documented independently in
+      docs/background_drive_note.txt section 2, where it was identified as the likely reason
+      synthetic responses lack late activity and every node sits in the quiet, near-linear
+      state. We now know the published model does not have that problem, because it has p.
+
+  (c) Possible variable mismatch, FLAGGED AS UNCERTAIN. The paper couples x_k1, and by its own
+      eq. 5 (v_j1' = x_j1) that is the DERIVATIVE of the excitatory interneuron PSP, not the
+      PSP itself. neurofe couples E (the PSP). This may be a notation slip in the paper rather
+      than a real difference -- most JR network formulations couple a potential or a rate, not
+      a derivative -- so it should be checked against PyTepFit's source before being asserted.
+
+  Also minor: the paper's sum is written over k != j, which excludes the Laplacian diagonal,
+  while neurofe applies the diagonal (self) term explicitly. Combined with (a) these are not
+  independent choices; see section 4.
+
+We CANNOT check neurofe against PyTepFit's own code: syn_brain/external/pytepfit vendors only
+data (leadfield, connectome, distances), no source. So this is a code-vs-PAPER comparison, and
+it is possible that PyTepFit's code also omits the sigmoid and that neurofe is a faithful port
+of the code rather than of the equations. That distinction matters for how we describe it and
+should be resolved by fetching the PyTepFit repository.
+
+
+3. WHY THIS MATTERS FOR WHAT WE HAVE BEEN DOING
+------------------------------------------------
+
+Almost the whole N2.5/N2.6 investigation concerned a failure mode that the paper's own
+formulation would have prevented:
+
+  * "Laplacian coupling has no bounded equilibrium at high g" and the U_BOUND saturation that
+    produced the g bias: both are consequences of an UNBOUNDED coupling term. With the paper's
+    outer sigmoid, g*conn can never exceed g*e0, and the 500-unit input clip would never be
+    reached by the coupling pathway.
+  * The "non-diffusive" and "centred" couplings we built to fix this transmit bounded firing
+    rates. That is much closer to the published specification than neurofe's raw Laplacian is.
+    The difference between our centred form and the paper's is where the sigmoid sits:
+        paper   : S( sum_k w_jk x_k )        -- one sigmoid on the summed input
+        ours    : sum_k w_jk ( S(E_k) - S0 ) -- a sigmoid per source, then summed and centred
+    Both are bounded; the paper's saturates jointly (a node with many active neighbours
+    saturates once), ours saturates per source.
+  * The "no mean drive, so every node sits quiet" problem that motivated this whole line of
+    work (background_drive_note.txt) is a neurofe-vs-paper gap, not a property of the published
+    model.
+
+So the "published pipeline reference arm" we are about to spend ~10 h on would, as currently
+configured, be a reference for NEUROFE's coupling, not for the coupling the papers describe.
+
+
+4. OTHER JR / NMM NETWORK SIMULATORS, FOR CONTEXT
+--------------------------------------------------
+
+  * Jansen & Rit's original p was a mean firing rate arriving from other areas and thalamus,
+    quoted at 120-320 /s (background_drive_note.txt section 1). A JR column was never intended
+    to run with zero mean input; the quiet near-linear regime our single-node study characterised
+    is an artefact of removing it.
+  * Griffiths 2022, the method paper behind the fitting approach, demonstrates on the
+    Reduced Wong-Wang model, not JR. Its long-range term is a global gain times the connectome
+    times the synaptic gating variable S_j -- a bounded, POSITIVE quantity, i.e. rate-like
+    rather than a potential difference. It is not a Laplacian of a potential.
+  * David & Friston (2003) and the TVB-style coupled-JR literature likewise send firing rates
+    (sigmoid outputs) between columns.
+  The Laplacian-of-potentials with no outer sigmoid, as implemented in neurofe, does not
+  obviously correspond to any of these. [verify: read David & Friston 2003 and a TVB JR
+  implementation directly before putting this sentence in the paper.]
+
+
+5. QUESTIONS FOR WILLIAM (this is the stop-and-ask)
+----------------------------------------------------
+
+  Q1. Which coupling should the "published pipeline reference arm" use -- neurofe's as-shipped
+      form (what the team's code actually does, and what Phase 1 failed with), or the paper's
+      sigmoid-wrapped form (what the publications claim to have done)? They are different
+      models and will give different answers. My suggestion: run neurofe's as-shipped form,
+      because the paper's critique target is the pipeline as used, but SAY SO explicitly and
+      report the discrepancy as a finding in its own right.
+  Q2. Should we add the mean input p to the network model? The published model has it and fits
+      it; we do not. Every network result we have is therefore from a model whose nodes sit in
+      a regime the published model would not have put them in.
+  Q3. Should someone fetch the PyTepFit source so code-vs-code can be checked? Right now we can
+      only compare against the papers' equations, which is weaker.
+
+  Until Q1/Q2 are answered I would not start the Laplacian reference arm, because the answer
+  determines what it is a reference FOR.
+
+
+6. WHAT I DID NOT CHANGE
+-------------------------
+
+Nothing in core/ was modified by this review. The centred-coupling training arm launched at
+09:41 is still running under the existing definitions.
