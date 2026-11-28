@@ -1295,3 +1295,37 @@ discrepancy reported as a finding in its own right. Also open: whether to add th
 which the published model has and ours does not. **Not starting the reference arm until this is
 settled, because the answer determines what it measures.** Nothing in `core/` was changed by this
 review; the centred-coupling arm launched at 09:41 is still running.
+
+## 2026-11-27 - Centred-coupling training arm: the Fisher advantage does not transfer (CRB-good-but-backprop-bad, again)
+
+8 teachers at their own gradient-viable g (100-400), 8 restarts, 300 iterations, corrected
+simulator, lowest-training-loss selected. Full table in `docs/network_study_plan.txt`
+("N2.6c CENTRED-COUPLING TRAINING ARM").
+
+**Every parameter lands 10-41x above its Fisher bound.** Median |error| vs CRB at g=200:
+a 1.2% (13x), b 11.3% (33x), g 22.2% (41x), c1 19.4% (15x), c2 20.0% (25x), c3 8.2% (16x),
+c4 15.3% (10x), mu 19.1% (40x), k 1.1% (13x); c1*c2 21.3%, c3*c4 11.8%. Train/held-out rel.
+RMSE 0.076 / 0.061.
+
+**The centred coupling's predicted advantage does not materialise.** N2.6b selected it because
+its CRB at an attainable operating point beat the Laplacian 5-10x on the loop gains (c1 1.3%,
+c2 0.8%). Trained, it gives c1 19.4% and c2 20.0% -- 15-25x worse than predicted. **So the
+Fisher-based ranking of coupling forms cannot be trusted to predict trained performance, which
+undercuts the basis on which that selection was made.** This is the study's recurring theme
+arriving at the one place it most matters.
+
+Against the pre-registered criteria (median |error| <20% for k, a, c3*c4; mu positive progress):
+a, k and c3*c4 pass. But mu's progress is negative for 3 of 8 teachers (-1.36, -26.76, -1.85) --
+it moved away from truth. This is the same shape as the first Laplacian gate: the three named
+headline numbers pass while the parameters the study actually cares about do not.
+
+**Convergence remains the binding constraint.** Best-restart losses span 4.0e-5 to 1.2e-2; four
+teachers reach <2e-3 and four stall around 1e-2, and those four dominate every median. Restart
+spread is still enormous (t1: best 1.9e-3 vs median 2.3e-1 across its own 8 restarts, 120x), so
+8 restarts may still be too few.
+
+**Decision: do not start the Laplacian reference arm yet**, despite this result making a trained
+comparison *more* necessary (couplings can no longer be ranked by CRB). The blocker is the
+separate finding in `docs/coupling_in_the_literature.txt`: neurofe's coupling does not match the
+equations in Momi 2023, so what the reference arm should implement is a question for William, not
+a default. Running ~10.5 h before that is settled risks measuring the wrong thing.
