@@ -1,0 +1,64 @@
+{
+ "summary": {
+  "n_grid_points": 950,
+  "n_stable_equilibria": 978,
+  "n_rho_star_positive": 975,
+  "n_region_certified": 976,
+  "n_falsification_runs": 23414,
+  "n_false_certificates": 2,
+  "n_false_by_type": {
+   "left_box": 0,
+   "V_increase": 0,
+   "V_bound": 0,
+   "behavioural": 2,
+   "nonfinite": 0
+  },
+  "n_other_equilibria_inside_omega": 0,
+  "n_rho_popov_gt_rho_lin": 0,
+  "euler_node_scheme": {
+   "n_behav": 9,
+   "n_V_incr": 142,
+   "n_false": 144,
+   "note": "forward Euler 0.1 ms (node.py scheme) is NOT the certified model; side diagnostic"
+  },
+  "conservatism": {
+   "spearman_mM_vs_rho_popov": 0.9084624494495674,
+   "median_rho_popov_over_rho_lin": 0.9827087901136137,
+   "q10_q90": [
+    0.7126458650431253,
+    1.0
+   ],
+   "median_rho_circle_over_rho_lin": 0.6379245491757938,
+   "n_rho_capped": 480,
+   "median_rho_popov_over_rho_mM": 4.137438215620092,
+   "frac_rho_popov_ge_rho_mM": 1.0,
+   "cross_multiplier_gain_max": 0.001951171875
+  },
+  "followup_of_flagged": {
+   "T_follow": 30.0,
+   "n_diverged": 0,
+   "n_oscillating": 0,
+   "n_converged": 2,
+   "n_undecided": 0
+  },
+  "pass": {
+   "lmi_solves_at_balanced": true,
+   "zero_false_certificates_operational_3s": false,
+   "zero_false_certificates_plan_definition": true,
+   "conservatism_reported": true,
+   "note": "plan definition: diverges or oscillates. The operational 3 s test also flags 'final scaled norm not below initial'; flagged states are re-simulated for T_follow s (part followup)."
+  }
+ },
+ "_meta": {
+  "git": "402e6844d90e4ddefc97e22f1782e6b8224f9e5d",
+  "time": "2026-11-26 15:24:08",
+  "script": "s3_certificate.py",
+  "sha256_16": {
+   "certificate_py": "9eeb3cca82323f5c",
+   "margins_py": "c88b1b20f269c0ae",
+   "s3_certificate_py": "2a19f9bf6d4bdb24"
+  },
+  "cvxpy": "1.7.5",
+  "solver": "CLARABEL"
+ }
+}

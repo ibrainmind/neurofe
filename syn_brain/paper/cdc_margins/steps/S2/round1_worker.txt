@@ -1,0 +1,127 @@
+S2 (NUMERICAL CORE + VALIDATION), ROUND 1: WORKER REPORT (2026-11-26)
+
+VERDICT (my assessment): all three pass criteria (a), (b) and (c) are met. Two points of
+interpretation are stated openly below: in (b), "m_M > 0" is read as the signed margin with a
+Nyquist winding check; in (c), "-> 0" is made into a number that was fixed before the run.
+No threshold was changed.
+
+HOW TO RUN (from the repo root; about 4 min in total, every part well under 9 min)
+  PYTHONPATH=. .venv/bin/python -m syn_brain.paper.cdc_margins.experiments.s2_validate [impulse grid boundaries theory figures]
+  Timings: impulse 12 s, grid 25 s (4 processes), boundaries 200 s, theory 1 s, figures 5 s.
+
+FILES PRODUCED
+  code/margins.py               numerical core (numpy/scipy only):
+                                theta_for(m), the literal continuous RHS, all equilibria (100k-point
+                                P grid + brentq), slopes, loop() -> (kappa, a, b, lamE, lamI, kappa_I),
+                                analytic and finite-difference Jacobians, D(s), T_E(s), T_I(s) (to_i
+                                channel), L(jw), margins() -> m_F, m_M, w*, f*, Nyquist count Z, signed
+                                m_M; exact ZOH pulse and impulse responses.
+  experiments/s2_validate.py    parts impulse / grid / boundaries / theory / figures.
+  results/s2_impulse.json       criterion (a) plus node.py diagnostics and traces.
+  results/s2_grid.json          criterion (b): every equilibrium at 49 x 76 (m, p) points.
+  results/s2_boundaries.json    criterion (c): explainer map, 126 class edges, 108 bifurcations
+                                located by bisection.
+  results/s2_theory.json        T_I versus state space; null vectors for Corollary 2.
+  results/s2_figures.json, figures/s2_captions.txt   one-sentence captions.
+  figures/s2_impulse.png, s2_margin_maps.png, s2_boundaries.png, s2_nyquist.png (200 dpi).
+  theory/theory.txt section 7 (appended addendum): to_i>0 / T_I, null vectors, F3 rewording,
+                                no-aliasing clause, stability test used in code.
+  reports/DECISIONS.md          one entry appended.
+  All S1 study-point numbers are reproduced by margins.py (balanced m_F 4.519, m_M 0.0942 at
+  10.20 Hz; E-dom 2.459 / 0.5895 / 9.24 Hz; I-dom 1.935 / 0.4999 / 6.82 Hz).
+
+(a) SMALL-PULSE RESPONSE VS T(s). Threshold: relative L2 error < 5% over 0-300 ms.
+  Setup: scipy solve_ivp DOP853 with rtol 1e-8 and atol 1e-12, on the continuous RHS (not node.py).
+  The run starts at the exact equilibrium and is integrated piecewise across the pulse edge.
+  Central difference with eps = +-0.5 u (SP1000 = 1000) cancels the quadratic term.
+  Errors are measured on a 0.1 ms grid. T(s) responses are exact (matrix exponential, ZOH).
+                       10 ms box vs T     0.1 ms pulse vs h(t)   linearity (eps vs 4 eps)
+    balanced           0.056%             0.43%                   0.84%
+    E-dominant         0.002%             0.51%                   0.025%
+    I-dominant         0.006%             0.45%                   0.10%
+  Both variants are < 5% at all three points: PASS. (The 0.4-0.5% in the impulse variant comes
+  from the finite 0.1 ms width. The same run against the exact 0.1 ms pulse response of T gives
+  0.002-0.06%.)
+  Supplementary results:
+  - The EI1000 routing (to_i = 0.5) matches T_E + 0.5 T_I to 0.50% / 0.02% / 0.09%.
+  - node.py (forward Euler, reported separately as carried-forward item b). Its sample j is the
+    state at the END of ms j (t = j+1 ms after the window start), and the pulse occupies
+    samples ONSET..ONSET+9. With this alignment node.py differs from T by 3.8% / 0.69% / 0.55%;
+    off by one sample it differs by 8.4% / 8.1% / 6.9%. Against the discrete linearisation of
+    the Euler map, node.py agrees to 2e-5 at the E- and I-dominant points, so the residual there
+    is exactly the Euler damping offset (0.69% / 0.55%).
+  - At the balanced point node.py differs from the Euler linearisation by 2.0%. The likely
+    cause: SETTLE_MS_DEFAULT = 1500 ms does not settle this lightly damped point (Euler damping
+    about 2.05/s). At the pulse, v is still 0.17 mV off v*, so the linearisation point is still
+    ringing. That is about 0.02 uV at gain 250, below the 0.42 uV noise, but S4 teachers near
+    the Hopf set should start at the equilibrium. I did not test this attribution further.
+
+(b) MARGIN STABILITY VS EIGENVALUE STABILITY. Threshold: >= 99% agreement, with disagreements
+  only next to a boundary.
+  Grid: m has 49 log-spaced values in [1/3, 3] and p runs 0:3.75:281.25 (76 values), so 3724
+  points and 4436 equilibria. The explainer grid is an exact subgrid. Eigenvalues come from the
+  central-difference Jacobian of the literal RHS. Margin stability means m_F > 0 AND Nyquist
+  count Z = 0, where Z comes from the unwrapped phase of 1 - L(jw) on 30k frequencies; the
+  largest distance of Z from an integer is 6e-9.
+    active branch:      100.00% agreement (0 disagreements; 3441 stable, 283 unstable)
+    all equilibria:     100.00% of points, 100.00% of equilibria
+    m_F <= 0 at an eigen-stable equilibrium: 0 cases (necessity holds)
+    m_M <= min(1, |m_F|) violated: 0 cases
+  PASS.
+  Interpretation note: read literally, "sign(m_F) and m_M > 0" (with unsigned m_M) agrees at
+  only 92.4%. It calls all 283 unstable active points stable, because m_M > 0 also holds at
+  unstable equilibria (theory F3; S1 decision item c). I therefore used the signed margin
+  (m_M_signed = -m_M when Z != 0), recorded the choice in DECISIONS.md, and report the literal
+  number next to it. The reviewer should confirm this reading. The 100% is close to tautological
+  (it is the Nyquist criterion), but it independently checks the code: frequency-response
+  phase against FD-Jacobian eigenvalues.
+
+(c) m_M -> 0 AT EVERY FOLD / HOPF BOUNDARY OF THE EXPLAINER MAP.
+  Method: I recomputed the explainer map with its own equilibria() and classification rule
+  (25 x 38 grid) and found 126 class edges between neighbouring cells. For each edge I scanned
+  41 points for changes in the signature (number of equilibria, number of stable ones) and
+  bisected every change to 1e-10 of a cell. Operational threshold, fixed before the run:
+  m_M < 1e-3 at the located boundary.
+  At a fold, the critical equilibria are the colliding pair, whatever their stability. At a Hopf
+  they are the equilibrium that is stable on one side.
+    93 edges contain a bifurcation; 108 bifurcations were located (56 folds, 52 Hopf).
+    max m_M at the located boundary: fold 1.7e-4, Hopf 3.8e-8 (all < 1e-3)    -> PASS
+    approach rates: about sqrt(distance) at folds and linear at Hopf (figure s2_boundaries.png);
+    fold values level off near 1e-4 because the equilibrium root grid stops resolving the pair.
+    33 edges contain no bifurcation and are excluded, with reasons:
+      quiet|active (26): the explainer's v >= 2.5 threshold on one smoothly moving equilibrium;
+        m_M stays 0.5-0.7 there.
+      active|active_euler_osc (7): Euler-only oscillation; the continuous model has no
+        bifurcation; m_M is 9e-4 to 1.3e-2 (near the Hopf set, as expected).
+  Process note: my first run measured "min m_M over STABLE equilibria" and failed 19 folds.
+  Those are folds where a saddle and an unstable node/focus appear and no stable state changes,
+  so that metric measured the wrong equilibrium. I fixed the metric, not the threshold;
+  DECISIONS.md has the details.
+  Scientific by-product: the low-p edge of the explainer's "bistable" region is a Hopf of the
+  upper branch, not a fold. There m_F is 0.46-3.1 while m_M -> 0 (f* 2.7-7.6 Hz). Along all
+  Hopf boundaries m_F ranges 0.10-5.40, so m_F alone does not detect them. This supports
+  leading the paper with m_M.
+
+THEORY ADDENDA CARRIED FORWARD FROM S1 (in theory.txt section 7)
+  - T_I(s) = -gamma k B b (s+a)^4 / D(s) for the I-channel input, checked against state space
+    to 2e-7.
+  - Null vectors of d log eta / d log theta_7: a, b, k components are 0, and every c_i is
+    nonzero at all three points.
+  - F3 reworded; no-aliasing clause (|Im lambda| < 94 rad/s << 3142); the stability test used
+    in code.
+
+KNOWN WEAKNESSES
+  1. The (b) agreement depends on reading m_M as signed, with a winding check. The literal
+     unsigned reading is 92.4% and fails.
+  2. The "-> 0" in (c) needed an operational threshold (1e-3, chosen by me before the run; plan
+     gives none) and an explicit choice of critical equilibrium. The non-bifurcation edges were
+     excluded by my classification. A reviewer may disagree with either choice.
+  3. Equilibria come from a 1-D root search on a 100k grid. Root pairs closer than about 2e-6 in
+     P (very near folds) are missed, which limits how small fold m_M can get (about 1e-4). The
+     explainer's coarser 6k grid can misclassify cells right next to folds.
+  4. Winding counts use a finite frequency grid; within about 1e-4 of a Hopf the phase unwrap
+     could fail. No such failure was seen (maximum integer residual 6e-9, 0 disagreements).
+  5. The node.py balanced-point settling issue explains the residual plausibly, but I did not
+     test it directly.
+  6. The 'theory' part's null vectors use 1e-5 central differences on a root-found equilibrium;
+     their accuracy is about 1e-6 in the components (not separately checked).

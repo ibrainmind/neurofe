@@ -1,0 +1,26 @@
+{
+ "balanced": {
+  "mF": 4.5192482453990825,
+  "grad_identity_maxdiff": 3.885780586188048e-12,
+  "h0.0001_iid_mF_rel_pct": 2.302502317191092,
+  "h0.0001_iid_mM_rel_pct": 14.031002602999452,
+  "h0.0001_correct_lik_mF_rel_pct": 2.4407501425653986,
+  "h0.0001_correct_lik_mM_rel_pct": 14.577562923739011,
+  "h0.001_iid_mF_rel_pct": 2.277780492494079,
+  "h0.001_iid_mM_rel_pct": 13.876607915212734,
+  "h0.001_correct_lik_mF_rel_pct": 2.4084095730449344,
+  "h0.001_correct_lik_mM_rel_pct": 14.383020124251367
+ },
+ "I-dominant": {
+  "mF": 1.934690767932279,
+  "grad_identity_maxdiff": 1.1102230246251565e-12,
+  "h0.0001_iid_mF_rel_pct": 5.17918553986355,
+  "h0.0001_iid_mM_rel_pct": 12.737676973381024,
+  "h0.0001_correct_lik_mF_rel_pct": 5.276220153745114,
+  "h0.0001_correct_lik_mM_rel_pct": 13.153706244314517,
+  "h0.001_iid_mF_rel_pct": 5.179173250863034,
+  "h0.001_iid_mM_rel_pct": 12.737657471488589,
+  "h0.001_correct_lik_mF_rel_pct": 5.276207710137989,
+  "h0.001_correct_lik_mM_rel_pct": 13.153687634806776
+ }
+}

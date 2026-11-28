@@ -1,0 +1,20 @@
+{
+ "captions": {
+  "s3_maps.png": "Over the explainer grid (largest-v stable equilibrium; white = no stable equilibrium), the certified sector margin rho* (Popov) is small exactly where the modulus margin m_M is small, is >= 0.999 (capped, ratio shown as 1) on most of the low-gain region, and the certified |dv| radius ranges from about 0.003 mV near the Hopf set to about 10 mV, far below the excursion produced by an SP1000 pulse.",
+  "s3_conservatism.png": "The nonlinear certificate's sector margin rho* increases with the modulus margin m_M (Spearman 0.91); over equilibria with rho* < 0.999 the Popov certificate recovers a median 0.98 of the exact constant-gain radius rho_lin (circle: 0.64), and it always exceeds the radius rho_mM implied by m_M alone.",
+  "s3_trajectories.png": "From initial states on the boundary of the certified region (red: along the TMS pulse direction) the Lyapunov function decreases monotonically and stays below the certified exponential bound (dashed, conservative) at all three study points, as the certificate claims."
+ },
+ "_meta": {
+  "git": "402e6844d90e4ddefc97e22f1782e6b8224f9e5d",
+  "time": "2026-11-26 15:36:05",
+  "script": "s3_certificate.py",
+  "sha256_16": {
+   "certificate_py": "9eeb3cca82323f5c",
+   "margins_py": "c88b1b20f269c0ae",
+   "s3_certificate_py": "2a19f9bf6d4bdb24"
+  },
+  "cvxpy": "1.7.5",
+  "solver": "CLARABEL"
+ },
+ "captions_note": "captions text revised after plotting (no figure change); same text now in experiments/s3_certificate.py"
+}

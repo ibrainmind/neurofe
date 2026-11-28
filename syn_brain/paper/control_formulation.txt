@@ -1,0 +1,597 @@
+CONTROL-THEORETIC FORMULATION OF JR NETWORK IDENTIFICATION FROM TMS-EEG
+(working note v0.2, 2026-11-26; section 7 adds the Arcak-style programme and reading lists; companion to draft_v0.txt and reports/closed_loop_framework.pdf)
+
+Purpose: restate the syn_brain problem in the language of nonlinear control and system
+identification, list the precise problems worth posing, and pick a lead problem for a first
+control paper. The neuroscience paper (draft_v0.txt) stays a neuroscience paper; this note is
+the seed of a separate control line that feeds it.
+
+Notation: x' = dx/dt. S(.) = sigmoid. beta(.) = output bound. "|" separates node blocks.
+Code references: core/node.py (single node), core/diffsim.py (network), core/params.py.
+
+
+==============================================================================================
+1. THE PLANT, EXACTLY AS CODED
+==============================================================================================
+
+1.1 Single node (core/node.py; neurofe's JR variant)
+  States: P, E, I (mean membrane potentials of the pyramidal, excitatory-interneuron and
+  inhibitory-interneuron populations, mV) and their derivatives Pv, Ev, Iv.
+
+    P'' + 2a P' + a^2 P = A a * beta( S(E - I) )
+    E'' + 2a E' + a^2 E = A a * [ beta( c2 S(c1 P) + g*coupling_i + noise ) + k u(t) ]
+    I'' + 2b I' + b^2 I = B b * beta( c4 S(c3 P) )
+
+    S(z)    = vmax / (1 + exp(r (v0 - z)))      sigmoid, slope in (0, r vmax / 4] = (0, 0.7]
+    beta(w) = U tanh(w / U),  U = 500           output bound, slope in (0, 1]
+    output  y = gamma (E - I),  gamma = readout gain (leadfield norm x 5e-4)
+
+  Note: in the single-node code the input k u enters inside beta; in the network code it is
+  added after beta. The bound beta is active in practice: c2 * vmax = 108 * 5 = 540 > U, so
+  E-dominant states saturate beta as well as S (matches the "excitatory interneurons
+  saturate" finding in jr_parameters_explainer.pdf).
+
+  Nominal: a 100/s, b 50/s, A 3.25 mV, B 22 mV, c1 135, c2 108, c3 = c4 = 33.75, vmax 5/s,
+  v0 6 mV, r 0.56/mV, k 10. Background drive p (tonic) adds to the E-channel input.
+  Integration: forward Euler, dt = 0.1 ms (10 sub-steps per 1 ms sample).
+
+1.2 Network (core/diffsim.py), N nodes, C EEG channels
+  Same node equations with node index i, plus
+
+    coupling_i(t) = sum_j w_ij E_j(t - tau_ij) - d_i E_i(t)        ("laplacian", neurofe default)
+                    with d_i = sum_j w_ij, tau_ij = dist_ij / mu
+    or            = sum_j w_ij S(E_j(t - tau_ij))                   ("non_diffusive")
+
+    u_i(t) = k * kappa_i * amp * 1[pulse window]   (kappa_i = TMS spatial profile over nodes)
+    y(t)   = Gamma * L (E - I)(t)   in R^C,  L = de-meaned leadfield (C x N), C < N typical
+    noise  = std_in * white noise on the E channel (process noise)
+
+  Global parameters theta_S1 = (a, b, c1..c4, g, mu, k); per-edge gains w_ij (tier S2);
+  leadfield L (tier S3). Coupling is sampled once per ms in code (zero-order hold on delays).
+
+
+==============================================================================================
+2. LUR'E FORM
+==============================================================================================
+
+2.1 One node as a Lur'e system
+  Linear part: three second-order "synaptic" filters, each Hurwitz with a double pole,
+
+    H_a(s) = A a / (s + a)^2   (P and E channels),     H_b(s) = B b / (s + b)^2   (I channel)
+
+  Write x in R^6, x' = A0(a,b) x + Bphi(a,b,A,B) phi(z) + Bu u,  z = Hz x, y = gamma Cy x,
+  with
+    z      = (E - I, P, P)                       (three scalar arguments; c1, c3 scale them)
+    phi(z) = ( beta(S(z1)),  beta(c2 S(c1 z2) + ...),  beta(c4 S(c3 z3)) )
+
+  Each component of phi is a scalar, nondecreasing, slope-bounded, bounded function of one
+  linear combination of the state. Slope bounds (ignoring beta, which only shrinks them):
+    d phi_1 / d z1 in (0, r vmax / 4]
+    d phi_2 / d z2 in (0, c1 c2 r vmax / 4]
+    d phi_3 / d z3 in (0, c3 c4 r vmax / 4]
+  So phi is a diagonal, monotone, slope-restricted nonlinearity: a multivariable sector /
+  slope class nonlinearity of exactly the kind handled by circle / Popov / Zames-Falb
+  multipliers and by circle-criterion observers.
+
+2.2 Linearisation is the loop-gain picture (already in the explainer, section 5.6)
+  At an equilibrium x*, phi is replaced by its local slopes s_P, s_E, s_I. The pyramidal loop
+  closes through two branches:
+    lambda_E = H_a(0) s_P * H_a(0) c1 c2 s_E           (excitatory loop gain, DC)
+    lambda_I = H_a(0) s_P * H_b(0) c3 c4 s_I           (inhibitory loop gain, DC)
+  DC closed-loop gain 1 / (1 - lambda_E + lambda_I); the fold is lambda_E - lambda_I = 1.
+  Everything the single-node study found identifiable is a function of (a, b, k,
+  lambda_E, lambda_I) and the operating point; the individual c's are not.
+
+2.3 Network as an interconnection
+  Laplacian mode: coupling is LINEAR in the E potentials with delays, entering through the
+  E-channel bound beta:
+    x_i' = A0 x_i + Bphi phi(Hz x_i, g [W E(t - tau)]_i - g d_i E_i(t)) + Bu u_i
+  i.e. N identical Lur'e nodes coupled by a delayed, weighted Laplacian. With beta inactive
+  this is "Lur'e nodes + linear delayed diffusive coupling" (a classic synchronisation /
+  consensus structure). Non-diffusive mode puts a further monotone sigmoid on the coupling
+  path; the network is then a Lur'e system with a larger diagonal monotone nonlinearity.
+
+  DECISION 2026-11-26 (reports/DECISIONS.md): the primary network model is NON-DIFFUSIVE
+  (rate-based) coupling, chosen for physiological plausibility; Laplacian is kept only as
+  the published-pipeline reference arm. In control terms:
+    coupling_i = sum_j w_ij S(E_j(t - tau_ij))            (plain), or
+               = sum_j w_ij [S(E_j(t - tau_ij)) - S_bar]  (centred variant, to be piloted)
+  Consequences for this note:
+    - The interconnection is POSITIVE (w_ij >= 0) and passes through a nondecreasing,
+      bounded, slope-bounded map: the network is a Lur'e system whose coupling block is
+      g W diag(S'), a nonnegative matrix. Assumption A2 (negative Laplacian self term) no
+      longer arises.
+    - Natural certificates: small gain on a positive interconnection, i.e. a spectral-
+      radius / diagonal-stability condition rho(g W) * gamma_node * max S' < 1 refined with
+      a diagonal scaling (Rantzer-style positive-systems tests, linear programs that scale
+      to 200 nodes). Delays do not change the gain of a positive delayed interconnection at
+      DC, so these tests are delay-robust (section 7.2).
+    - Operating point depends on in-degree d_i (mean drive g d_i S_bar) unless W is row-
+      normalised (d_i = 1) or the coupling is centred. Section 7.3 (spatial homogeneity)
+      then applies with "equal in-degree" in place of "diffusive"; a uniform solution exists
+      without delays when W is row-normalised.
+  The Laplacian description above is kept for the reference arm.
+
+  Block diagram (feedback form):
+
+      u (TMS) --> [ linear part: N x (H_a, H_a, H_b), delays e^{-s tau_ij}, coupling W ] --> y = L C x
+                      ^                                                    |
+                      |                                                    v
+                      +------------- phi: diagonal monotone, slope-bounded <+
+
+2.4 Structural facts to state and prove (cheap lemmas, needed by every problem below)
+  F1 Boundedness: phi is bounded and the linear part is Hurwitz, so every trajectory is
+     bounded for bounded u (BIBO / ISS with respect to u). Holds with and without delays.
+  F2 Equilibria: for constant input p the equilibria solve a scalar fixed-point equation in
+     E - I; one or three solutions; fold at lambda_E - lambda_I = 1 (explainer, section 5).
+  F3 Symmetries (gauges): the input-output map is invariant under a continuous group G
+     acting on theta. Example (no bound beta): states x -> alpha x with A -> alpha A,
+     B -> alpha B, v0 -> alpha v0, r -> r / alpha, k -> k (input in rate units) and readout
+     gamma -> gamma / alpha leaves y unchanged. A vmax <-> A, B, k, g rescaling is another.
+     The bound beta breaks some of these weakly (only when saturated), which is why some
+     gauges are "nearly" rather than exactly unidentifiable in the data.
+  F4 Linear-in-parameters form: each filter P'' + 2a P' + a^2 P = A a phi is linear in
+     (2a, a^2, A a) given the regressor (-P', -P, phi). c2, c4, k, g enter linearly in the
+     forcing (when beta is inactive). c1, c3 and mu (delays) enter nonlinearly. This is the
+     form adaptive observers need.
+
+
+==============================================================================================
+3. FOUR PROBLEMS
+==============================================================================================
+
+Each: formal question / prior control results to build on / what syn_brain already shows /
+what would be new.
+
+P1  IDENTIFIABILITY MODULO SYMMETRY
+  Question: given the input class U (impulsive, multi-site, multi-amplitude TMS) and output
+  y = L C x, characterise the set of theta' with y(theta', u) = y(theta, u) for all u in U.
+  Show it is the orbit G theta (global, modulo symmetry) or a finite union of orbits (local),
+  and give the identifiable invariants (a, b, k, lambda_E, lambda_I, g, mu, ...).
+  Prior: structural identifiability (differential algebra, Lie-derivative / observability
+  rank tests, e.g. STRIKE-GOLDsd, DAISY); realisation theory of nonlinear systems up to
+  state-space isomorphism; identifiability of interconnected / networked systems (dynamic
+  networks, Hendrickx-Gevers-Bazanella; Van den Hof et al.).
+  syn_brain: Fisher rank and profile likelihoods show the invariants numerically; the
+  identifiable set depends on the operating point (E-dominant collapses).
+  New: (i) a proof for Lur'e networks with delayed Laplacian coupling and impulsive inputs;
+  (ii) "practical identifiability" as a function of the operating point and input amplitude
+  (because saturation of phi erases information), which is not a structural property.
+
+P2  PERSISTENCY OF EXCITATION / INPUT DESIGN UNDER SATURATION
+  Question: which inputs u (sites, amplitudes, timing, paired pulses) make the regressor of
+  F4 persistently exciting, given that phi saturates? Choose them to maximise an information
+  criterion (D- or E-optimal design of the Fisher matrix) under a session-length budget.
+  Prior: PE for adaptive control and identification; optimal input design (Mehra; Goodwin &
+  Payne; Gevers, Hjalmarsson: "least costly" identification); sensor / actuator selection as
+  submodular maximisation.
+  syn_brain: the clearest signal so far. Network fits failed when stimulation intensity did
+  not match the subject's gain k (Spearman rho -0.79 / -0.95); tripling the number of
+  conditions at the wrong intensity did not help; matching intensity to k fixed the worst
+  cases. Single node: a single pulse gives CRB > 2500% for loop gains in the E-dominant state,
+  the rich protocol 10-19%.
+  New: a PE condition for impulsive inputs to a slope-bounded Lur'e system (the input must
+  move z through the region where the slopes s_P, s_E, s_I are not small), and an observable
+  calibration rule (titrate amplitude to a target response, as motor-threshold calibration
+  does) with a guarantee.
+
+P3  ESTIMATOR DESIGN (LEAD PROBLEM, section 4)
+  Question: design a joint state / parameter estimator with a convergence guarantee, for the
+  networked Lur'e system with delays, from the TMS-evoked y.
+  Prior: circle-criterion observers (Arcak & Kokotovic 2001; Fan & Arcak 2003, multivariable
+  monotone nonlinearities); adaptive observers (Kreisselmeier 1977; Marino & Tomei); observers
+  for time-delay systems (Lyapunov-Krasovskii, Fridman); prediction-error vs output-error
+  identification (Ljung); multiple shooting (Bock & Plitt 1984); smoothness of
+  simulation-error losses (Ribeiro, Tiels, Umenberger, Schon, Aguirre 2020).
+  IMPORTANT PRIOR ART ON NEURAL MASS MODELS: Chong, Postoyan, Nesic, Kuhlmann, Varsavsky,
+  "A robust circle criterion observer with application to neural mass models" (Automatica,
+  2012) and follow-ups by the same group (parameter and state estimation for neural mass
+  models, adaptive observers and multi-observers, approx. 2012-2016). Single-node JR-type
+  observers are therefore NOT new. Verify these references before citing.
+  syn_brain: "Fisher good, backprop bad" at every scale; restarts fix most failures (24x on
+  the worst subject); output-error loss is non-convex near oscillatory / bistable regimes.
+  New: (i) the networked, delayed, impulsively driven case; (ii) the estimator restricted to
+  the identifiable invariants of P1 (estimating a quotient, not theta); (iii) the first
+  head-to-head benchmark of an observer-based estimator against PyTorch output-error backprop
+  (the method the field actually uses) with ground truth and Cramer-Rao bounds.
+
+P4  ROBUSTNESS MARGINS AS READOUTS
+  Question: for the fitted network, compute certified distances to instability (circle /
+  Popov / Zames-Falb / IQC criteria with delays) and use them as state readouts, e.g. a
+  "distance to the fold" for E/I balance, robust to parameters that are not identifiable.
+  Prior: absolute stability; IQCs (Megretski & Rantzer 1997); Zames-Falb multipliers for
+  slope-restricted nonlinearities; delay-dependent LMIs.
+  syn_brain: the fold at lambda_E - lambda_I = 1, hysteresis for p in [36.5, 114.6), and the
+  late TEP's fragility are all margin phenomena.
+  New: a margin that is a function of the identifiable invariants only, so it inherits their
+  precision; links to Zheng's observer-controller view (the "controller" is a loop whose
+  margin is the clinical quantity).
+
+
+==============================================================================================
+4. LEAD PROBLEM: OBSERVER-BASED IDENTIFICATION OF A JR NETWORK
+==============================================================================================
+
+4.1 Why this one first
+  - It attacks the bottleneck the study keeps hitting (estimation, not information).
+  - The structure (monotone, slope-bounded, diagonal phi) is exactly the class with existing
+    LMI observer theory, so the first result is within reach.
+  - The syn_brain platform gives ground truth, Cramer-Rao bounds and the backprop baseline for
+    free.
+
+4.2 Construction (single node, then network)
+  Step 1. Circle-criterion state observer (parameters known):
+    xh' = A0 xh + Bphi phi( Hz xh + K (y - yh) ) + Bu u + Lg (y - yh),   yh = gamma Cy xh
+  Gains (Lg, K) from the Fan-Arcak LMI: find P > 0, Lg, K and a diagonal multiplier M >= 0
+  with
+    [ (A0 - Lg Cy)' P + P (A0 - Lg Cy) + eps P     P Bphi + (Hz - K Cy)' M ]
+    [ Bphi' P + M (Hz - K Cy)                       -2 M Gamma_inv            ]  <= 0
+  where Gamma = diag of slope bounds from 2.1 (bounded slopes need the slope-restricted
+  version of the LMI). Output y is scalar per node; observability of (A0, Cy) holds for
+  generic a != b. The double poles are not a problem for the LMI.
+  Step 2. Adaptive extension (unknown theta): use F4's linear-in-parameters form,
+    theta_lin = (2a, a^2, A a, 2b, b^2, B b, c2 A a, c4 B b, k A a, ...)
+  with Kreisselmeier-type filters for the regressors and a gradient / least-squares update
+  driven by the observer innovation. Convergence of theta_lin requires the PE condition of
+  P2. c1, c3 (inside S) are handled either by a grid / multi-observer (supervisory
+  selection, as in the Chong-Postoyan line) or by estimating only the loop gains
+  lambda_E, lambda_I (which absorb c1 c2 and c3 c4 locally).
+  Step 3. Network: block observer with the delayed Laplacian. Each node's observer receives
+  the delayed estimates of its neighbours. Stability via a Lyapunov-Krasovskii functional;
+  the LMI becomes delay-dependent (bounded delay tau_max = max dist / mu). Outputs are mixed
+  by L (C < N): observability of the network through L must be checked (it can fail for
+  symmetric networks; the leadfield breaks symmetry in practice).
+  Step 4. Report the estimate on the quotient by G (P1): never claim the gauge directions.
+
+4.3 Assumptions to check before writing proofs
+  A1 beta inactive or treatable: beta saturates near c2 S ~ U. Either show trajectories stay
+     in the region where beta is nearly linear, or include beta in the slope bounds
+     (composition of nondecreasing slope-bounded maps is nondecreasing and slope-bounded).
+  A2 Monotonicity of the E-channel argument: c2 S(c1 P) + g coupling. The Laplacian self term
+     -g d_i E_i is a negative coefficient on E_i; it must be moved into the linear part
+     (exact only when beta is inactive) or handled by the multiplier.
+  A3 Impulsive input: TMS pulses are short (ms) rectangular inputs; they are known, so they
+     enter the observer exactly. Their role is excitation (P2), not disturbance.
+  A4 Delays: tau_ij in about [0, 100] ms; heterogeneous; known up to mu. Estimating mu needs
+     a delay-parameter adaptation law or an outer search.
+  A5 Discretisation: the plant is simulated with Euler at 0.1 ms; the observer should be
+     designed in continuous time and implemented on a finer step (avoid the inverse crime:
+     teacher on a finer step and a different integrator than the estimator).
+  A6 Noise: process noise std_in on the E channel, sensor noise ~0.4 uV. The circle-criterion
+     observer is ISS with respect to both (Chong et al. 2012 give the robustness result);
+     state the ISS gains.
+
+4.4 Experiments on the syn_brain platform
+  E1 Single node, known theta: observer convergence from wrong initial state; vs simulation.
+  E2 Single node, unknown (a, b, k, lambda_E, lambda_I): adaptive observer vs Adam backprop
+     (20 restarts) vs Laplace; balanced / E-dominant / I-dominant points (STUDY_POINTS);
+     metrics: error vs CRB, wall-clock, failure rate. Same teachers as the paper.
+  E3 PE test: single pulse vs rich protocol vs amplitude-matched protocol; show parameter
+     convergence only under the PE condition (ties P2 to data).
+  E4 10-node network, S1 parameters, 8 subjects of the network gate: does the observer
+     converge for the subjects where single-start backprop failed (teachers 3 and 6)?
+  E5 Late-window / held-out prediction: does the observer-based fit predict held-out sites
+     and the late response better than backprop (the study's main generalization failure)?
+  Baselines: neurofe backprop (published recipe), our fixed recipe (log scale, fractional
+  delays, restarts), EKF / UKF (standard), optionally SBI. Use existing libraries where they
+  exist (CLAUDE.md rule).
+
+4.5 Risks
+  R1 The LMI is infeasible for the nominal slope bounds (c1 c2 r vmax / 4 is large, about
+     1.0e4 at nominal; beta caps the output but not the slope near zero), because the high
+     slope makes the sector wide. Mitigation: use the
+     local slope bound over the reachable region, or a gain-scheduled / multi-observer.
+  R2 Parameter convergence is slow with short, impulsive responses (300 ms windows);
+     mitigation: concatenate trials, repeated pulses, least-squares rather than gradient
+     adaptation.
+  R3 Novelty for a single node is low (prior art above). The contribution must be the network
+     with delays, the quotient by symmetries, and the benchmark.
+
+
+==============================================================================================
+5. PAPER PLAN
+==============================================================================================
+
+  C1 Short paper (CDC / ACC / IEEE L-CSS): "Observer-based identification of delayed Lur'e
+     networks from impulsive inputs, with application to TMS-EEG neural mass models."
+     Content: Lur'e form (sec. 2), symmetry lemma F3, network circle-criterion observer with
+     delays (step 3), adaptive extension for the S1 invariants, E2 + E4 benchmark.
+     Effort: about 4-6 weeks if A1/A2 resolve cleanly.
+  C2 Journal (Automatica / IEEE TAC / IEEE TCNS): add P1 (identifiability modulo symmetry
+     for the network) and P2 (PE condition under saturation, observable calibration rule).
+  C3 Margins paper (P4), possibly with Zheng's observer-controller work.
+  N1 Neuroscience paper (draft_v0.txt) cites C1/C2 as "the estimator that removes the
+     optimiser bottleneck" (draft section 3.1c).
+
+  First concrete step: check R1, i.e. solve the Fan-Arcak LMI (cvxpy) for one JR node at the
+  three STUDY_POINTS with local slope bounds. Half a day. If feasible, E1/E2 follow quickly.
+
+
+==============================================================================================
+6. REFERENCES (classic; verify details before citing)
+==============================================================================================
+  Lur'e systems, absolute stability: Khalil, Nonlinear Systems (3rd ed., 2002), ch. 7.
+  Arcak M., Kokotovic P. Nonlinear observers: a circle criterion design and robustness
+    analysis. Automatica 37 (2001).
+  Fan X., Arcak M. Observer design for systems with multivariable monotone nonlinearities.
+    Systems & Control Letters 50 (2003).
+  Chong M., Postoyan R., Nesic D., Kuhlmann L., Varsavsky A. A robust circle criterion
+    observer with application to neural mass models. Automatica 48 (2012).
+  Kreisselmeier G. Adaptive observers with exponential rate of convergence. IEEE TAC (1977).
+  Marino R., Tomei P. Nonlinear Control Design: Geometric, Adaptive and Robust (1995).
+  Fridman E. Introduction to Time-Delay Systems (2014).
+  Megretski A., Rantzer A. System analysis via integral quadratic constraints. IEEE TAC (1997).
+  Lohmiller W., Slotine J.-J. On contraction analysis for nonlinear systems. Automatica (1998).
+  Ljung L. System Identification: Theory for the User (2nd ed., 1999).
+  Bock H.G., Plitt K.J. A multiple shooting algorithm for direct solution of optimal control
+    problems. IFAC (1984).
+  Ribeiro A.H., Tiels K., Umenberger J., Schon T.B., Aguirre L.A. On the smoothness of
+    nonlinear system identification. Automatica (2020).
+  Hendrickx J., Gevers M., Bazanella A. Identifiability of dynamical networks with partial
+    node measurements. IEEE TAC (2019).
+  Jansen B.H., Rit V.G. Electroencephalogram and visual evoked potential generation in a
+    mathematical model of coupled cortical columns. Biol. Cybern. 73 (1995).
+  Momi D., Wang Z., Griffiths J.D. TMS-evoked responses are driven by recurrent large-scale
+    network dynamics. eLife (2023).  [the PyTepFit pipeline]
+
+
+==============================================================================================
+7. AN ARCAK-STYLE ANALYSIS PROGRAMME (added 2026-11-26)
+==============================================================================================
+
+The pattern of Arcak's biology work: (1) find structure in the network (cyclic, monotone,
+passive, diffusive); (2) derive a certificate stated in a few gains, compositional so it
+scales; (3) use it to explain the biology; (4) then design and estimate. JR networks have
+that structure. What we add that nobody else has: the identifiability results tell us WHICH
+gains are measurable (a, b, k, lambda_E, lambda_I; at network scale g, mu), so certificates
+written in those gains become checkable from TMS-EEG data, with posterior error bars.
+
+Three directions of most interest (7.1-7.3), then reading lists (7.4).
+
+----------------------------------------------------------------------------------------------
+7.1 MIXED POSITIVE AND NEGATIVE FEEDBACK: E/I BALANCE AS LOOP GAINS x TIME SCALES
+----------------------------------------------------------------------------------------------
+Idea (Sepulchre, Drion, Franci). Many biological behaviours are set by the balance of positive
+and negative feedback AT EACH TIME SCALE, not by the total balance:
+  - negative at all time scales      -> monostable, graded, "linear" responses;
+  - positive at slow / DC scales     -> bistability, hysteresis, switches;
+  - positive fast, negative slower   -> excitability, all-or-none events, relaxation
+                                        oscillations (the neuron: fast Na+ activation,
+                                        slower K+);
+  - negative with enough lag / gain  -> ringing and harmonic-like oscillations (Goodwin type).
+Neuromodulation is then the tuning of these feedback gains, and degeneracy (many parameter
+sets, same behaviour) is expected: the behaviour depends only on the balance. Degeneracy is
+the neuroscience name for our non-identifiability.
+
+JR in these terms. With local slopes s_P, s_E, s_I at the operating point, the open loop seen
+from the pyramidal input is
+
+    L(s) = s_P H_a(s) [ c1 c2 s_E H_a(s)  -  c3 c4 s_I H_b(s) ]
+           \_______ positive loop _______/  \___ negative loop ___/
+
+  closed loop: 1 - L(s) = 0.   DC: L(0) = lambda_E - lambda_I.
+  - Positive loop P -> E -> P: two fast filters (time constant 1/a = 10 ms each).
+  - Negative loop P -> I -> P: one fast and one slower filter (1/b = 20 ms).
+  - Fold (bistability, hysteresis in p): L(0) = 1, i.e. lambda_E - lambda_I = 1.
+  - Hopf (alpha-band ringing turning into oscillation): L(j w) = 1 at some w > 0.
+  - E-dominant: net positive feedback at low frequency -> switch-like, large, slow responses;
+    saturation (s_E -> 0) then kills information (our E-dominant identifiability collapse).
+  - I-dominant: net negative with lag -> damped ringing near 8-12 Hz.
+  - Balanced: close to the sign change, the most sensitive regime.
+  - High p near the fold: the fast positive loop plus the slower negative loop is the
+    textbook recipe for excitability and spike-like discharges (JR's known "spike" and
+    epileptiform regimes, Grimbert & Faugeras 2006; Touboul et al. 2011).
+
+Why this matters for us:
+  - a, b (time scales), lambda_E, lambda_I (loop gains) are exactly the identifiable set.
+    The mixed-feedback description of a subject is therefore measurable, while a
+    description in individual c's is not.
+  - It gives a principled replacement for "E/I ratio": the SIGN of net feedback in each
+    frequency band, i.e. Re L(j w) over bands, with uncertainty from the posterior.
+  - Open question: JR's time-scale separation is mild (b/a = 0.5). Is JR's alpha rhythm a
+    "negative feedback with lag" oscillator (Goodwin type) rather than a mixed-feedback
+    (relaxation) one? Probably the former in the I-dominant regime and the latter near the
+    fold. b is identifiable, so this is testable across subjects.
+
+First checks with existing code (days):
+  M1 Compute L(j w) at the three STUDY_POINTS (jr_parameters_explainer.py: equilibria,
+     ei_params give the slopes); plot Re L(j w) by band; overlay the fold / Hopf map.
+  M2 Sweep b/a and p: map regions of graded / bistable / excitable / oscillatory behaviour in
+     the (lambda_E, lambda_I) plane for several b/a. Compare with the TMS response shapes.
+  M3 Monotone-systems (Angeli-Ferrell-Sontag) characteristic for the positive loop alone:
+     proves the fold / hysteresis count instead of computing it numerically.
+  M4 Secant criterion on the negative loop alone (4 first-order lags, 2 sigmoids):
+     sufficient non-oscillation bound lambda_I < sec(pi/4)^4 = 4; how conservative is it?
+
+----------------------------------------------------------------------------------------------
+7.2 DISSIPATIVITY OF INTERCONNECTIONS AND DIAGONAL STABILITY: CERTIFICATES THAT SCALE
+----------------------------------------------------------------------------------------------
+Idea (Moylan-Hill, Vidyasagar; Arcak-Sontag; Arcak-Meissen-Packard). Certify a large network
+in two steps:
+  Local:  each node i, as a map from its network input u_i to its network output y_i, is
+          dissipative with a supply rate w_i(u_i, y_i), e.g.
+            finite gain:         |y_i|^2 <= gamma_i^2 |u_i|^2 (integrated)
+            passivity indices:   u_i y_i >= eps_i |y_i|^2 + nu_i |u_i|^2   (QSR form)
+          One small LMI or analytic bound per node.
+  Global: interconnection u = M y + external input. If there is a DIAGONAL D = diag(d_i) > 0
+          such that the quadratic form  [M; I]' diag(d_i X_i) [M; I] <= 0  (X_i = supply-rate
+          matrices), then V = sum_i d_i V_i is a Lyapunov function for the network.
+          For output-strictly-passive nodes this reduces to "M - diag(1/gamma_i) is
+          diagonally stable"; for a cycle it reduces to the secant criterion.
+  The global test has N scalar unknowns and the sparsity of the connectome, so it scales to
+  200 nodes and can be solved distributed (ADMM, Meissen et al. 2015).
+
+JR network in these terms:
+  - Node input u_i = g * coupling_i (enters the E channel), node output y_i = E_i
+    (Laplacian mode) or S(E_i) (non-diffusive mode).
+  - The synaptic filter A a / (s + a)^2 has relative degree 2 (phase to -180 deg), so a node
+    is NOT passive. Use gain-type or QSR supply rates with a passivity shortage, or loop
+    transformations (multipliers) to recover passivity.
+  - Delays: |e^{-j w tau}| = 1, so GAIN-based certificates are delay-independent for free;
+    passivity-based ones are destroyed by delays unless one uses scattering / wave variables
+    or IQC delay multipliers (Kao & Rantzer). For brain networks with 0-100 ms delays this
+    favours small-gain / IQC formulations.
+  - Laplacian coupling M = g (W - D_deg) is symmetric negative semidefinite (W symmetric).
+    Simplest sufficient condition (delay-independent, homogeneous nodes):
+        g * ||W - D_deg|| * gamma_node < 1  -> network monostable for every delay.
+    The diagonal scaling d_i relaxes this for heterogeneous nodes (e.g. a lesioned or
+    PD-affected region with its own lambda_E, lambda_I) and identifies the "weakest" node.
+
+Why this matters for us:
+  - It yields a network-level stability margin built from per-node identifiable gains and
+    global g, i.e. from what our fits can actually deliver, with posterior error bars.
+  - It is the natural route to 200 nodes: local checks scale linearly, the global check is
+    sparse.
+  - It explains when coupling makes the network less stable than its nodes (delay-induced
+    oscillations, a known route to pathological rhythms such as STN-GPe beta).
+
+First checks:
+  D1 Compute the incremental L2 gain of one JR node (u -> E) at the three STUDY_POINTS
+     (frequency sweep of the linearisation, then an IQC / sector bound for the nonlinearity).
+  D2 Evaluate g ||W - D_deg|| gamma_node on the 10-node teachers of the network gate; compare
+     with simulated stability (do any teachers violate it? two showed slowly decaying
+     dynamics in the gate).
+  D3 Diagonal-stability LMI (cvxpy) with per-node gains; then the delay-dependent version.
+
+----------------------------------------------------------------------------------------------
+7.3 SPATIAL HOMOGENEITY UNDER DIFFUSIVE COUPLING: WHEN DO CORTICAL NODES ACT AS ONE?
+----------------------------------------------------------------------------------------------
+Idea (Turing; Arcak 2011; Scardovi-Arcak-Sontag; contraction, Slotine). Identical systems
+coupled diffusively either converge to a spatially uniform (synchronous) solution or form
+patterns. Diffusion through only SOME state variables (here only E) is exactly the situation
+in which uniformity can be lost (Turing instability). Certificate (schematically): write the
+network Jacobian in the Laplacian eigenbasis, with eigenvalues 0 = l_1 < l_2 <= ... <= l_N.
+Spatial mode k evolves under J_node(x) - g l_k Gamma_E (Gamma_E selects the E channel). If a
+weighted matrix measure satisfies
+        mu_Q( J_node(x) - g l_2 Gamma_E ) < 0   for all reachable x,
+then all non-uniform modes decay and the network behaves as one node (Arcak 2011). The
+master-stability-function (Pecora-Carroll) is the numerical counterpart.
+
+JR network in these terms:
+  - Uniform solution exists without delays. With heterogeneous delays an exactly synchronous
+    trajectory generally does not exist (E_j(t - tau_ij) != E_i(t)); the question becomes
+    near-uniformity, or uniformity of equilibria and of slow modes.
+  - TMS is local, so the evoked response is NOT uniform. In the Laplacian eigenbasis the
+    response is a sum of spatial modes, each decaying at its own rate. The certificate tells
+    which spatial modes decay fast (early, local response) and which persist (late, global
+    response). This is the connectome-harmonics view (Atasoy et al. 2016; Raj et al. 2020)
+    with a stability certificate attached.
+
+Why this matters for us:
+  - LATE WINDOW: the late TEP is carried by the slowest modes. If only the uniform mode
+    survives late, late-window data contain global information (lambda's, g) but almost no
+    spatial information. This predicts which network parameters are identifiable from the
+    late response, the study's main open test.
+  - PER-EDGE GAINS (tier S2): if the network is strongly homogenising, it looks like one node
+    and per-edge or per-region heterogeneity is unidentifiable. A homogeneity certificate is
+    therefore a NON-IDENTIFIABILITY WARNING for S2 / S3 claims (e.g. "region X has weaker
+    inhibition"), computable before any fitting.
+  - Clinical angle: loss of homogeneity (pattern formation, local bistability) is one
+    candidate signature of focal pathology.
+
+First checks:
+  H1 Laplacian eigen-decomposition of the 10-node connectome; project the simulated TEPs of
+     the gate teachers onto the modes; measure per-mode decay rates; compare early vs late.
+  H2 Linearised mode-wise stability J - g l_k Gamma_E at the STUDY_POINTS (no delays), then
+     with delays (characteristic quasi-polynomial per mode for homogeneous delays).
+  H3 Correlate the mode-decay ratio with S2 Fisher bounds (when S2 Fisher exists).
+
+----------------------------------------------------------------------------------------------
+7.4 READING LISTS (author, title, venue, year; verify details before citing)
+----------------------------------------------------------------------------------------------
+Start here (one per direction):
+  * Sepulchre R., Drion G., Franci A. Control across scales by positive and negative
+    feedback. Annual Review of Control, Robotics, and Autonomous Systems 2 (2019).
+  * Arcak M., Meissen C., Packard A. Networks of Dissipative Systems: Compositional
+    Certification of Stability, Performance, and Safety. SpringerBriefs (2016).
+  * Arcak M. Certifying spatially uniform behavior in reaction-diffusion PDE and
+    compartmental ODE systems. Automatica 47 (2011).
+
+A. Mixed feedback, E/I, excitability
+  Sepulchre R., Drion G., Franci A. Control across scales by positive and negative feedback.
+    Annu. Rev. Control Robot. Auton. Syst. (2019).
+  Drion G., Franci A., Dethier J., Sepulchre R. Dynamic input conductances shape neuronal
+    spiking. eNeuro (2015).
+  Franci A., Drion G., Sepulchre R. Robust and tunable bursting requires slow positive
+    feedback. J. Neurophysiol. (2018).
+  Drion G., O'Leary T., Marder E. Ion channel degeneracy enables robust and tunable neuronal
+    firing rates. PNAS (2015).   [degeneracy = non-identifiability, neuroscience side]
+  Ribar L., Sepulchre R. Neuromodulation of neuromorphic circuits. IEEE TCAS-I (2019).
+  Sepulchre R. Spiking control systems. Proceedings of the IEEE (2022).
+  Tsai T.Y.-C., Choi Y.S., Ma W., Pomerening J.R., Tang C., Ferrell J.E. Robust, tunable
+    biological oscillations from interlinked positive and negative feedback loops.
+    Science 321 (2008).
+  Novak B., Tyson J.J. Design principles of biochemical oscillators. Nat. Rev. Mol. Cell
+    Biol. (2008).
+  Angeli D., Ferrell J.E., Sontag E.D. Detection of multistability, bifurcations, and
+    hysteresis in a large class of biological positive-feedback systems. PNAS (2004).
+  Angeli D., Sontag E.D. Monotone control systems. IEEE TAC (2003).
+  Arcak M., Sontag E.D. Diagonal stability of a class of cyclic systems and its connection
+    with the secant criterion. Automatica (2006).
+  Grimbert F., Faugeras O. Bifurcation analysis of Jansen's neural mass model. Neural
+    Computation (2006).
+  Touboul J., Wendling F., Chauvel P., Faugeras O. Neural mass activity, bifurcations, and
+    epilepsy. Neural Computation (2011).
+  E/I balance, neuroscience side: van Vreeswijk C., Sompolinsky H. Chaos in neuronal networks
+    with balanced excitatory and inhibitory activity. Science (1996); Brunel N. Dynamics of
+    sparsely connected networks of excitatory and inhibitory spiking neurons. J. Comput.
+    Neurosci. (2000).
+
+B. Dissipativity of interconnections, diagonal stability, delays
+  Willems J.C. Dissipative dynamical systems, Parts I-II. Arch. Rational Mech. Anal. (1972).
+  Hill D., Moylan P. The stability of nonlinear dissipative systems. IEEE TAC (1976).
+  Moylan P., Hill D. Stability criteria for large-scale systems. IEEE TAC (1978).
+  Vidyasagar M. Input-Output Analysis of Large-Scale Interconnected Systems. Springer (1981).
+  Arcak M., Sontag E.D. A passivity-based stability criterion for a class of biochemical
+    reaction networks. Math. Biosci. Eng. (2008).
+  Arcak M. Passivity as a design tool for group coordination. IEEE TAC (2007).
+  Arcak M., Meissen C., Packard A. Networks of Dissipative Systems. SpringerBriefs (2016).
+  Meissen C., Lessard L., Arcak M., Packard A. Compositional performance certification of
+    interconnected systems using ADMM. Automatica (2015).
+  Stan G.-B., Sepulchre R. Analysis of interconnected oscillators by dissipativity theory.
+    IEEE TAC 52 (2007).
+  Megretski A., Rantzer A. System analysis via integral quadratic constraints. IEEE TAC (1997).
+  Kao C.-Y., Rantzer A. Stability analysis of systems with uncertain time-varying delays.
+    Automatica (2007).
+  Chopra N., Spong M.W. Passivity-based control of multi-agent systems / output
+    synchronization with communication delays (2006, several venues).
+  Fridman E. Introduction to Time-Delay Systems. Birkhauser (2014).
+
+C. Spatial homogeneity, synchronization, network modes
+  Turing A.M. The chemical basis of morphogenesis. Phil. Trans. R. Soc. B (1952).
+  Arcak M. Certifying spatially uniform behavior in reaction-diffusion PDE and compartmental
+    ODE systems. Automatica 47 (2011).
+  Scardovi L., Arcak M., Sontag E.D. Synchronization of interconnected systems with
+    applications to biochemical networks: an input-output approach. IEEE TAC 55 (2010).
+  Hamadeh A., Stan G.-B., Sepulchre R., Goncalves J. Global state synchronization in networks
+    of cyclic feedback systems. IEEE TAC (2012).
+  Wang W., Slotine J.-J.E. On partial contraction analysis for coupled nonlinear
+    oscillators. Biol. Cybern. 92 (2005).
+  Pham Q.-C., Slotine J.-J.E. Stable concurrent synchronization in dynamic system networks.
+    Neural Networks 20 (2007).
+  Pecora L.M., Carroll T.L. Master stability functions for synchronized coupled systems.
+    Phys. Rev. Lett. 80 (1998).
+  Earl M.G., Strogatz S.H. Synchronization in oscillator networks with delayed coupling: a
+    stability criterion. Phys. Rev. E (2003).
+  Dorfler F., Bullo F. Synchronization in complex networks of phase oscillators: a survey.
+    Automatica (2014).
+  Ermentrout G.B., Cowan J.D. A mathematical theory of visual hallucination patterns. Biol.
+    Cybern. (1979).
+  Atasoy S., Donnelly I., Pearson J. Human brain networks function in connectome-specific
+    harmonic waves. Nat. Commun. (2016).
+  Raj A. et al. Spectral graph theory of brain oscillations. Hum. Brain Mapp. (2020).
+
+D. Control theory applied to brain models (closest lineages)
+  Chong M., Postoyan R., Nesic D., Kuhlmann L., Varsavsky A. A robust circle criterion
+    observer with application to neural mass models. Automatica (2012).
+  Pasillas-Lepine W. Delay-induced oscillations in Wilson and Cowan's model: an analysis of
+    the subthalamo-pallidal feedback loop in healthy and parkinsonian subjects. Biol. Cybern.
+    (2013).
+  Detorakis G., Chaillet A., Palfi S., Senova S. Closed-loop stimulation of a delayed neural
+    fields model of parkinsonian STN-GPe network: a theoretical and computational study.
+    Front. Neurosci. (2015).
+  Chaillet A., Detorakis G., Palfi S., Senova S. Robust stabilization of delayed neural
+    fields with partial measurement and actuation. Automatica (2017).
+  Nevado-Holgado A.J., Terry J.R., Bogacz R. Conditions for the generation of beta
+    oscillations in the subthalamic nucleus-globus pallidus network. J. Neurosci. (2010).
+  Schiff S.J. Neural Control Engineering. MIT Press (2012).

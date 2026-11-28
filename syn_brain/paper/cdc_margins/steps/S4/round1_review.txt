@@ -1,0 +1,245 @@
+S4 (PRECISION OF MARGINS VS PARAMETERS), ROUND 1: INDEPENDENT REVIEW (2026-11-26)
+================================================================================
+
+VERDICT
+  H1 PASS (verified, robust).  H2 PASS (verified, robust).
+  Every pass criterion in plan.txt S4 is met with evidence I re-ran myself. However, three
+  findings change numbers or explanations that later steps (S5, S6) would quote, so the
+  report must be corrected before S6 uses it (cheap: about 10 minutes of compute):
+    M1  Settle-transient leakage inflates precision at the near-Hopf balanced point.
+    M2  The worker's explanation of the 4 misses is partly wrong (#26 is a finite-
+        difference artefact; #6 is locally Gaussian).
+    M3  The noise is baseline-corrected but the Fisher matrix treats it as iid. This
+        makes the SEs about 6-15% too small.
+  None of the three flips H1 or H2. Thresholds were not changed.
+
+Reviewer scratch (all under steps/S4/review_scratch/):
+  r1_h1.py/.json        H1 recheck: h = 1e-4 vs 1e-3, iid vs correct baseline-corrected likelihood
+  r1_sandwich.py/.json  per-teacher SE(m_F): naive vs correct likelihood vs OLS sandwich
+  r1_fdall.py           Laplace SE vs FD step (1e-3, 1e-4, 1e-5), all 32 teachers; teacher-26 scan
+  r1_line.py            chi2 along MAP -> truth: actual vs quadratic (Laplace) prediction
+  r2_t26.py             settle residual (velocity states) of every teacher/MAP; equilibria at #26,#15,#6,#0
+  r2_settle.py/.json    null-stimulus residual; CRB with settle 1500 ms (worker) vs 8000 ms
+
+----------------------------------------------------------------------------------------------
+1. PASS CRITERIA
+----------------------------------------------------------------------------------------------
+H1  CRB(m_F) <= 10% at balanced and I-dominant, RICH.
+    Re-computed: 2.30% / 5.18% (h = 1e-4), 2.28% / 5.18% (h = 1e-3). With the correct
+    likelihood for baseline-corrected noise: 2.44% / 5.28%. With a long settle (8000 ms, M1):
+    2.83% / 5.18%. All of these are far below 10%. PASS.
+    The delta-method gradient of m_F matches the identity d(1 - lamE + lamI) to 4e-12.
+    The c-combination CRBs reproduce results/single_node_tms/explainer/regime_crb.json to
+    every digit (I checked all 3 points x 2 protocols).
+H2  90% coverage of m_F in [80, 98]%.
+    Re-computed from s4_posterior.json: 28/32 = 87.5%. Missed: #6 (z -2.84), #15 (5.69),
+    #26 (-3.52), #27 (-1.90).
+    The result does not depend on these choices:
+      - correct-likelihood Fisher: 28/32;
+      - OLS sandwich: 28/32;
+      - FD step h = 1e-4 or 1e-5 in the Laplace Jacobian: 29/32 (#26 becomes covered).
+    PASS.
+Protocol conditions:
+  - >= 12 teachers: 32 used.
+  - +-30%, stable active state: Z = 0 and m_F > 0 at p = 150.
+  - Finer-step teacher: RK4 at 0.01 ms vs Euler at 0.1 ms. This is both a 10x finer step and
+    a different integrator.
+  - 0.42 uV noise.
+  - Restarts + Laplace.
+  All met.
+Compute: confirmed. In every fit_G.pt the median is 7.4 s/it and the iterations under
+  30 s sum to 38.3-38.6 min per group. Each group has 4 stalls of about 1800 s, which match
+  the pmset Sleep entries (18:56-20:20). The worker's report says "~1000 s"; the stalls are
+  actually up to 1800 s. Real compute is about 1 h, under the 2 h cap.
+Figures: both PNGs render correctly and the captions are recorded. In s4_coverage.png, the
+  z = 5.7 outlier is clipped into the outer bin, as the caption says.
+
+----------------------------------------------------------------------------------------------
+2. FINDINGS
+----------------------------------------------------------------------------------------------
+M1 (major) Settle-transient leakage at near-Hopf points.
+   - What happens. The node starts from the zero state and settles for 1.5 s. Near the Hopf
+     set it is still ringing when the window starts:
+       - velocity states up to 33 mV/s at the MAPs and 20 mV/s at the truth (teachers 7, 10,
+         20, 31; r2_t26.py);
+       - the balanced study point still has a residual of 0.013 uV rms with NO pulse at all.
+   - Why it matters. The residual is small, but its derivatives with respect to the
+     parameters are not. A decaying oscillation's phase at t = 1.5 s is very sensitive to the
+     eigenvalues, so the CRB extracts information from an artificial initial transient. Real
+     brains are not started from zero 1.5 s before the pulse.
+   - CRB with settle 8000 ms (r2_settle.json), relative SE in %:
+                      m_F   m_M   c1    c4    c1c2  c3c4
+       balanced RICH  2.83  26.2  6.88  5.39  6.43  3.04   (worker: 2.30 14.0 2.11 3.61 5.10 2.36)
+       balanced SP1000 12.2 195   55.3  22.5  23.3  20.4   (worker: 6.56 65.6 18.7 14.0 13.8 10.9)
+       E-dominant, I-dominant: unchanged to 4 digits (they settle fully).
+   - Consequences:
+     (a) H1 still passes.
+     (b) The worker's caveat 1 reverses at the balanced point: with honest settling, m_F
+         (2.83%) is the most precise quantity, ahead of c3*c4 (3.04%) and c1 (6.88%).
+     (c) m_M at the balanced point is 26%, not 14%. Its absolute SE is about 0.025.
+     (d) The explainer's cached regime_crb.json has the same artefact.
+     (e) node.py's comment says the residual is < 0.005 uV at 1500 ms. That was tested at
+         nominal parameters only.
+     (f) The posterior teachers share the artefact, because teacher and student use the same
+         1.5 s settle from zero. This affects about 5 near-Hopf teachers. None of them are
+         among the misses.
+   - Fix (worker): rerun the CRB part with settle >= 8 s, or start from the equilibrium.
+     Report both settle lengths. State in DECISIONS.md which one is primary (I recommend the
+     long settle). S5 must use the corrected setting.
+
+M2 (major) The explanation of the misses is partly wrong.
+   - The worker attributes all misses to "a posterior that is not Gaussian; Laplace SE too
+     small in the tails". r1_line.py compares the actual chi2 along MAP -> truth with the
+     quadratic (Laplace) prediction:
+       #6:  actual dchi2 32.1, quadratic 33.2. The posterior is locally Gaussian. The truth
+            simply sits at dchi2 = 32 (7 parameters).
+       #15: actual 16.5, quadratic 43.1. Genuinely non-quadratic; the Laplace SE is too
+            small. This supports the worker.
+       #27: actual 17.1, quadratic 26.9. Mildly non-quadratic.
+       #26: quadratic 2.3e6 (!), actual 23.4. The h = 1e-3 Jacobian is broken at this MAP:
+            - The Laplace SE(m_F) is 0.034 at h = 1e-3 but 0.080 / 0.086 at h = 1e-4 / 1e-5.
+            - z becomes -1.39, so the interval covers.
+            - A log-c3 scan around the MAP shows the output jumping by up to 0.29 uV per 1e-4
+              step in log c3. The simulator is non-smooth there; the cause is unknown.
+            - The MAP at #26 is also not settled (velocity -0.97).
+       Control #1: dchi2(truth) = 38, yet z_mF = -0.59.
+   - So large truth-vs-MAP chi2 gaps are common, including in covered teachers. The
+     Euler-vs-RK4 model error alone costs chi2 = 8-14 at the truth (clean target; 2400
+     samples x (0.029/0.42)^2 = 11). That is larger than the 7 expected from noise with 7
+     parameters, but it lies mostly in directions orthogonal to m_F. The worker's "dt bias
+     is 0.04-0.26 SE in m_F" is correct but describes only the m_F projection.
+   - Corrected story:
+     - 1 of 4 misses is a numerical-Jacobian artefact (fix h to 1e-4 and recheck
+       smoothness);
+     - 1 to 2 are non-Gaussian posteriors;
+     - 1 is a locally Gaussian tail event, made more likely by the unmodelled correlated
+       noise (M3) and the model error.
+   - The proposed profile-likelihood check (plan S5 F) remains the right diagnostic. It should
+     include #26 recomputed at h = 1e-4. Its expected result is not simply "profile fixes
+     tails".
+   - Fix (worker): rewrite KNOWN WEAKNESS 3 and the outlier paragraph. Recompute the Laplace
+     SEs with h = 1e-4. Report coverage at both h (28/32 and 29/32) and the z sd
+     (1.48 vs 1.36).
+
+M3 (major-minor) The noise likelihood is misspecified.
+   - The teacher noise is iid N(0, 0.42^2) minus its 100-sample pre-stimulus mean. That adds
+     a common offset per stimulus (variance sigma^2/100) that is correlated across all 400
+     samples. The Fisher J^T J / sigma^2 ignores this. Since the fit is OLS, the right SE is
+     the sandwich.
+   - r1_sandwich.json:
+       - sandwich / naive SE(m_F): median 1.15, range 1.05-1.37;
+       - correct-likelihood / naive: median 1.06.
+     The CRB at the study points moves by about 5% (2.30 -> 2.44%).
+   - Coverage is unchanged (28/32); the z sd improves to 1.27.
+   - Fix: report the sandwich SEs alongside the naive ones, or use the correct likelihood in
+     the CRB.
+
+m1 (minor) The results JSON has a meaningless statistic. s4_summary.json reports
+   median_rel_se_pct for log_c1c2 / log_c3c4 as SE(log)/|log(c1c2)|, i.e. relative to a
+   logarithm (0.66%, 0.59%). The meaningful number is 100*SE(log) (about 5-6%).
+   - No claim in the report uses it, but S6 could copy it. Fix, or drop the field.
+
+m2 (minor) The E-dominant "win" has a structural reason that the report does not state.
+   - At the E-dominant point, lamE = 0.0003: the excitatory loop is saturated. c1 and c2
+     barely affect the output, so they are non-identifiable, while m_F = 1 + lamI does not
+     depend on them.
+   - The margins' robustness there is the expected consequence of being functions of the loop
+     slopes only. It is not an empirical accident. Say this.
+
+m3 (minor) Stale hashes, as the worker disclosed. s4_crb.json has to be regenerated anyway
+   (M1).
+
+Checked and fine:
+  - The teacher filter relaxation (settle residual 1e-3 -> 1 mV) is logged in DECISIONS.md
+    as made before any coverage result. It is the right call, since the old filter was a
+    selection bias.
+  - The LM polish is a sound addition. Adam-only results are retained (27/32).
+  - No MAP lies on another branch.
+  - chi2/N is between 0.93 and 1.06.
+  - N_TEACHERS = 32 was justified by power (the probability of passing if calibrated is 0.93,
+    computed correctly).
+
+----------------------------------------------------------------------------------------------
+3. CLAIMS IN THE WORKER REPORT: STATUS
+----------------------------------------------------------------------------------------------
+  H1 numbers                                   verified (fragile only at the balanced point, M1)
+  H2 28/32, CI 71-96%                          verified
+  "c3*c4 as precise as m_F at balanced"        artefact of M1; with honest settle m_F is best
+  "m_M 14% at balanced, abs 0.013"             about 26%, abs about 0.025 with honest settle
+  "misses = non-Gaussian posterior"            partly wrong (M2)
+  "dt bias 0.04-0.26 SE"                       verified for m_F; chi2 cost of model error is
+                                               8-14 (not negligible overall)
+  compute ~55 min, stalls = system sleep       verified (stalls are about 1800 s, not 1000 s)
+
+----------------------------------------------------------------------------------------------
+4. PROBLEM-DEFINITION REFLECTION
+----------------------------------------------------------------------------------------------
+(Adds to problem_reflection.txt; does not repeat ideas A-F.)
+
+New fact from this review: on the active branch at p = 150, increasing excitation
+(m: 1.0 -> 1.2 -> 1.4 -> 1.87) drives lamE to 0 (saturation) and RAISES the margins:
+  - m_M: 0.094 -> 0.194 -> 0.324 -> 0.645;
+  - m_F: 4.52 -> 4.28 -> 3.64 -> 2.24.
+The minimum of m_M lies on the I side (m about 0.9, m_M = 0.037). With bounded firing rates,
+"hyperexcitable" does NOT mean "smaller small-signal margin" for the up-state. Proximity to a
+state switch shows instead in the fold of the LOW branch: at p = 105, m = 1.05, the low
+branch has m_F = 0.31 and coexists with an unstable middle branch.
+This changes how S5's "toward E-dominant = AD-like" shifts must be read.
+
+G. EXCITABILITY AS DISTANCE TO A STATE SWITCH, NOT LOCAL DAMPING.  [adopt in this paper:
+   report it and fix the S5 interpretation; no threshold change]
+   Revised statement: the clinically relevant excitability readout is a pair: the local
+   margin of the current state, and the input-space distance (in tonic drive p) to the
+   nearest fold, where the node jumps between low and high activity. Firing-rate saturation
+   makes the up-state MORE locally stable as E grows.
+   Evidence: the table above; E-dominant lamE = 3e-4, m_M = 0.59 > balanced 0.094.
+   Practical:
+     - AD hyperexcitability and epilepsy-like states are about all-or-none transitions
+       (seizure onset = state switch), not about local ringing;
+     - S5 must report the sign of the m_M change with E drift, or it will mislabel the
+       direction.
+   Theoretical: a static "input-to-fold margin" for Lur'e systems with bounded monotone
+     nonlinearities. It is computable exactly from the equilibrium curve. It complements
+     idea B (dynamic threshold) at near-zero cost.
+   Cost: hours (equilibria code exists).
+
+H. STATIONARY-STATE IDENTIFIABILITY, AND PASSIVE + ACTIVE DATA.  [adopt the stationarity
+   fix now; defer the resting-spectrum estimator to the journal]
+   Revised statement: precision claims must hold for a node in its stationary state. The
+   resting (noise-driven) EEG spectrum, kappa^2 |N_a S(jw)|^2 times the input PSD, already
+   carries 1/m_M as the sharpness of the alpha/theta peak. The TMS-evoked response adds the
+   static/fold information.
+   Evidence:
+     - M1: 0.013 uV of initial-condition ringing halves the balanced m_M CRB (26% -> 14%);
+     - the information the paper reports must not come from an artificial transient.
+   Practical: resting EEG is free in every TMS-EEG session, and peak sharpness is a known
+     critical-slowing-down indicator (Scheffer).
+   Theoretical: margin identification of a noise-driven Lur'e system from output spectra
+     (stationary, no initial condition). It joins passive spectral and active impulsive
+     experiments in one Fisher analysis.
+   Cost: stationarity fix minutes; spectral estimator days.
+
+I. PRECISION UNDER REALISTIC (COLOURED, BASELINE-CORRECTED) EEG NOISE.  [adopt as a
+   sensitivity row in S5]
+   Revised statement: state the margin CRB under a realistic noise model, i.e. 1/f + alpha
+   background and baseline correction, not white noise.
+   Evidence: baseline correction alone inflates SE(m_F) by a median of 15% (sandwich, M3).
+     The real background is coloured and overlaps the band where S(jw) peaks.
+   Practical: the white-noise CRB is optimistic exactly near the alpha peak that defines
+     m_M.
+   Theoretical: modest (GLS Fisher). Interacts with H, because background EEG is both noise
+     and signal.
+   Cost: about 1 h.
+
+J. SATURATION-INDUCED NON-IDENTIFIABILITY AS A LEMMA.  [adopt as a short remark/proposition]
+   Revised statement: in a Lur'e system, any functional of the loop slopes (lamE, lamI) and
+   the filters keeps finite CRB when an upstream static gain becomes non-identifiable
+   through saturation (slope -> 0). The raw gains feeding a saturated branch lose
+   information at rate lam -> 0.
+   Evidence: E-dominant RICH: c1 31%, c4 19% vs m_F 3.8%, m_M 4.0%, with lamE = 3e-4;
+     SP1000: 1e4 % vs 100%.
+   Practical: explains when margins beat parameters, which is in saturated (pathological,
+     hyperactive) regimes. That is where clinicians care.
+   Theoretical: identifiable invariants under saturation-induced symmetry. It sharpens the
+     "parametrisation-free" headline proposed in the retrospective.
+   Cost: about half a day of writing.

@@ -1,0 +1,50 @@
+S2 (NUMERICAL CORE + VALIDATION), ROUND 1: DECISION (2026-11-26)
+
+DECISION: ADVANCE to S3.
+
+RATIONALE
+- (a) PASS. Box-pulse vs T(s): 0.056% / 0.002% / 0.006%; 0.1 ms pulse vs h(t): 0.43-0.51%
+  (all far below 5%). The reviewer reproduced this with independent code (explainer._rhs,
+  Radau rtol 1e-10, state-space T).
+- (b) PASS under the signed / winding reading. RULING: "m_M > 0" in S2(b) is read as
+  "m_F > 0 AND Nyquist count Z = 0" (equivalently signed m_M > 0). The S1 decision (item c)
+  already required this, because m_M is an unsigned distance and is positive at unstable
+  equilibria too (theory F3). The threshold (>= 99%) is unchanged. The literal unsigned
+  reading (92.4%) is reported alongside and must stay in the record. The 100% agreement
+  is a code-consistency check (Nyquist vs FD eigenvalues), not a scientific finding, and
+  the paper must not present it as one or claim that m_M > 0 alone certifies stability.
+- (c) PASS. 108 bifurcations located on 93 edges; max m_M 1.7e-4 (folds), 3.8e-8 (Hopf).
+  The 1e-3 operational threshold was fixed before the run. The metric change (stable-only
+  -> colliding pair at folds) was made after a failed first run, but it corrects which
+  equilibrium is measured; it does not relax a threshold. It is logged. The reviewer
+  re-scanned the 33 excluded edges at 401 points and found no missed bifurcation.
+  ACCEPTED.
+
+CARRIED FORWARD (not blocking S2; assigned to later steps)
+1. MAJOR / top-2 risk for S7: real SP250/SP1000 pulses are far outside the small-signal
+   regime (response vs T(s): 30-96% off at SP1000, 21%/6.5%/14% even at amp 10). The
+   identifiability lemma and Corollary 2 are about T(s) and do not by themselves cover the
+   actual protocols.
+   - S4 must say that its Fisher/posterior analysis uses the full nonlinear simulator
+     (the margins are functions of fitted parameters, so they remain well defined), and,
+     if cheap (within the 2 h cap), add a small-amplitude, linear-regime protocol arm for
+     comparison.
+   - S6 framing must state the small-signal assumption of the lemma explicitly
+     ("small-amplitude probing"), and say that identifiability under the real pulses is
+     checked numerically (S4), not proved.
+   - S7 must test this risk.
+2. Figure captions (fix before S6; the S3 or S4 worker may do it in passing):
+   - s2_impulse: attribute node.py's balanced-point residual mainly to incomplete settling
+     (reviewer: 3.4% after a 1500 ms settle, 0.06% from the exact equilibrium);
+   - margin maps: retitle "largest-v equilibrium", not "active state";
+   - drop "exactly zero" wording;
+   - fix the legend colour (white, not grey dashed).
+3. _meta in results JSON: add sha256 hashes of code/margins.py and
+   experiments/s2_validate.py (the code is untracked, so the git hash does not pin it).
+   Apply to all future results files.
+4. The paper quotes the full Hopf f* range (1.3-11.2 Hz), not just 2.7-7.6 Hz.
+5. The cause of the ~1e-4 floor of fold m_M (root-grid resolution) is unverified and must
+   not be stated as established.
+6. S4 teachers near the Hopf set start at the exact equilibrium or settle >= 6000 ms.
+
+No threshold in plan.txt was changed.

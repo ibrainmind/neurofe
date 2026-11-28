@@ -1,0 +1,93 @@
+S1 (THEORY), ROUND 1: REVIEWER REPORT (2026-11-26)
+
+VERDICT: PASS. All three S1 pass criteria are met. I found only minor issues, and none of them blocks S2.
+
+WHAT I CHECKED MYSELF
+1. Re-ran check_symbolic.py from the repo root: 41/41 checks pass in 10 s, and the script exits with code 0.
+   I read Parts A and B. The sympy RHS copies node.py `sub` correctly: tanh on all three rates, and
+   uE = k*u + p added after the E tanh. The checks are not circular: J is obtained by differentiating
+   the coded RHS, not by assuming the slopes.
+2. Input placement. I read core/node.py lines 166-189 and confirmed rE = U tanh(c2 E_s/U) + uE,
+   with uE = k*u + tonic. This is OUTSIDE the tanh, and node.py adds it after the tanh exactly as the
+   worker says. neurofe/models/jansen_rit.py (around line 434, rE_bd + k*ki*u_stim) does the same.
+   control_formulation.txt line 29 says the single-node input enters inside beta, which is wrong as
+   the worker says. I agree with the correction.
+   I also checked this dynamically with the actual node.py simulator. A small pulse (amp 1, 10 ms,
+   minus the matching no-pulse run) was compared with the continuous T(s) = kappa a^2 (s+a)^2(s+b)^2/D,
+   kappa = 5e-4 k A/a, with no fitted gain. The relative L2 error is 4.6% (balanced), 0.6% (E-dominant)
+   and 1.6% (I-dominant) when the 1-sample offset in node.py's output convention is accounted for. If
+   the input sat inside the tanh, the gain would be off by sech^2(c2 S/U), about 0.5 at the balanced
+   point, so this test confirms both the input placement and kappa.
+3. Independent derivation of L(s), which is pass criterion 3. I derived L from the signal-flow graph,
+   with no Jacobian (review_scratch/indep_check.py). The graph is v -> P (sigma_P H_a), P -> E
+   (sigma_E H_a), P -> I (sigma_I H_b) and v = E - I, which gives the single loop
+       L = sigma_P H_a (sigma_E H_a - sigma_I H_b),  H_a = A a/(s+a)^2 = (A/a) N_a,  H_b = (B/b) N_b
+         = lamE N_a^2 - lamI N_a N_b,  lamE = (A/a)^2 sP sE,  lamI = (A/a)(B/b) sP sI.
+   sympy confirms that this equals the plan/theory L, and that gamma k H_a/(1-L) equals the T(s)
+   formula with kappa = gamma k A/a.
+4. The numbers. I recomputed them independently from the explainer's ei_params/equilibria, with my
+   own slope code and a fine grid of 400k points up to 200 Hz:
+     balanced   lamE 0.4394 lamI 3.9587 m_F 4.519 m_M 0.0942 f* 10.20 Hz lead -2.25 +- j63.98 (10.18 Hz)
+     E-dom      lamE 2.544e-4 lamI 1.4595 m_F 2.459 m_M 0.5895 f* 9.24 Hz lead -17.35 +- j53.05
+     I-dom      lamE 0.8820 lamI 1.8166 m_F 1.935 m_M 0.4999 f* 6.82 Hz lead -10.73 +- j41.26
+   These match theory.txt section 2.6 and the worker's table to every digit given.
+5. Corollary 2 (rank). My own central-difference Jacobian of theta_7 -> log eta at the balanced point
+   has singular values 12.27, 2.97, 1.02, 0.917, 0.342, the same as reported. Rank is 5 and the null
+   space has dimension 2. The two null vectors have components (c1, c2, c3, c4) of
+   (0.16, 0.24, -0.35, 0.89) and (0.61, -0.77, 0.13, 0.15), with zero components on a, b, k. Every c_i
+   therefore moves along the non-identifiable fibre, so the claim "c1..c4 are not identifiable from T"
+   holds for each c_i individually, not only for combinations. The worker's text does not show this;
+   the null vectors above are the evidence and could be added to theory.txt.
+6. The proof of Lemma 1, checked by hand. D(-a) = -lamE a^4 (b-a)^2 and D(-b) = lamI a^2 b^2 (a-b)^2,
+   both correct. Step 2 rests on the unique reduced form with a monic denominator, which is correct.
+   Steps 3 and 4 (multiset of zeros, then s^5 coefficient 4a+2b against 4b+2a) are correct. Step 6 is a
+   2x2 system with determinant a^6 b^2 (b^2 - a^2), correct. The genericity conditions are stated, and
+   the claim that a = b is sharp is shown (B6). The proof is complete.
+7. Facts F1-F6 and section 5:
+   - The Nyquist argument (F1) is right, since L has no right-half-plane poles.
+   - F2 is right.
+   - The small-gain identity in F4, (1-L-Delta) = (1-L)(1-S Delta), is right.
+   - The Euler shift in F6 is right: Re of -dt lambda^2/2 gives dt(w^2 - sigma^2)/2 = 0.20 /s at the
+     balanced point.
+   - I expanded the S-procedure for the sector [alpha, mu]: 2 tau (psi - alpha q)(mu q - psi) gives
+     the top-left block -2 Cq' Ka Km Tau Cq, the off-diagonal block Cq'(Ka+Km)Tau and the bottom-right
+     block -2 Tau. All three match 5.3.
+   - The sign conventions of the Lur'e form (Cq, Bp, psi_i) are consistent: q1 = dE - dI feeds Pv
+     through A a, and so on.
+   - The invariant-ellipsoid level c(R) = min R_i^2/(Cq_i P^-1 Cq_i') is right.
+
+ISSUES (none blocking)
+ m1. Flag for S2(a). The worker did not raise this. The node.py output sample j is the state after
+     integrating through ms j, so an alignment that is off by one sample adds about 8% L2 error
+     (8.7% / 7.9% / 7.0% at the three points), well above the 5% threshold of S2(a). Even with correct
+     alignment, the Euler simulator differs from the continuous T(s) by 4.6% at the balanced point,
+     because of the Euler under-damping in F6. S2(a) uses a solve_ivp teacher, so this should not
+     matter there. But S2 must define the sample/time convention explicitly, and must not use node.py
+     as the "independent" integrator.
+ m2. Corollary 2 should record the null-space vectors above (each c_i has a nonzero component) to
+     back the per-parameter claim. It currently argues only from the rank.
+ m3. F3 says "m_M = 0 exactly on the union of fold and Hopf sets". Strictly, m_M = 0 wherever D has a
+     root on the imaginary axis. That also includes crossings on already-unstable branches (for
+     example neutral saddles), which are not bifurcations of a stable state. A rewording is enough:
+     "on the boundary of the stable region, m_M = 0".
+ m4. Remark 2 (Ho-Kalman, 12 Markov parameters) applies to the sampled ZOH system. Mapping back to
+     continuous time also needs the eigenvalues to be free of aliasing (|Im| < pi/dt = 3142 rad/s,
+     which clearly holds). Add one clause.
+ m5. Certificate (5.3). q2 and q3 are both dP, so a repeated-argument (non-diagonal) multiplier for
+     psi_2 and psi_3 is admissible and less conservative than diagonal Tau. This is worth keeping as
+     an S3 option. It does not affect correctness.
+ m6. I agree with the worker's caveat on H1. m_F is between 1.9 and 4.5 at all study points, so a
+     10% relative CRB is a lenient test. The threshold stays as it is. The paper's main precision
+     claim should rest on m_M, and S4 should report the SE of m_M with equal prominence. That needs
+     no new threshold.
+ m7. The DECISIONS.md entry for the input-placement correction to control_formulation.txt 1.1 is
+     still missing. I recommend the decider appends it.
+
+PASS CRITERIA
+ (1) sympy confirms T and D from the 6-state linearisation: PASS. I verified this by re-running the
+     script, by my own Mason derivation, and by node.py's own dynamic response.
+ (2) The identifiability proof is complete and states its genericity conditions: PASS. I checked it
+     line by line.
+ (3) The reviewer re-derives L(s) independently: PASS. See point 3 above.
+
+Scratch: steps/S1/review_scratch/indep_check.py

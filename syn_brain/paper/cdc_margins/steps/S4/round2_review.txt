@@ -1,0 +1,148 @@
+S4 (PRECISION OF MARGINS VS PARAMETERS), ROUND 2: REVIEW (2026-11-26)
+Reviewer: independent reviewer, round 2.
+Verdict: round 2 NOT RUN (on hold, at William's request). The S4 criteria still pass on the
+round-1 data and on my own stationary-start recomputation. The step must not advance until
+round 2 runs, so this review does not count as a pass.
+
+1. WHAT THE WORKER CLAIMED AND WHAT I CHECKED
+  Claim: round 2 was deliberately not run because of the relayed request ("we could hold on
+  current stages, and review previous steps and then resume"); no files were changed.
+  - Checked: no file under cdc_margins is newer than steps/S4/round1_decision.txt (20:45),
+    except problem_reflection.txt, which has the same timestamp (the round-1 decider's block).
+    The DECISIONS.md tail ends with the round-1 decision entry. There is no
+    round2_worker.txt. CONFIRMED: nothing was run and nothing was written.
+  - Holding is the correct reading. The user's request outranks the computed task. Round 2
+    would regenerate s4_crb.json and s4_posterior.json and append to DECISIONS.md, which
+    would be resuming the workflow before the review William asked for.
+  Claim: the S1-S3 status summary (all ADVANCED, with the caveats listed).
+  - Checked: the S1, S2 and S3 round1_decision.txt files all say ADVANCE. The caveats listed
+    match the decision files and problem_reflection.txt. CONFIRMED.
+
+2. PASS CRITERIA (plan.txt S4, fixed) - checked independently
+  H1  CRB(m_F) <= 10% at the balanced and I-dominant points with RICH.
+      - results/s4_summary.json: 2.30% and 5.18% (1.5 s settle from zero).
+      - My rerun (review_scratch/r2b_noEI.py -> r2b_noEI.json): at an 8 s settle, which
+        makes the node stationary, RICH gives 2.83% and 5.18%. This reproduces the
+        round-1 reviewer's r2_settle.json exactly.
+      PASS. This is also the round-2 P1 outcome to expect.
+  H2  90% coverage of m_F across teachers within [80, 98]%.
+      - I recounted from the per-teacher rows in results/s4_posterior.json: 28/32 have
+        |z| <= 1.645. The misses are #6 (z -2.84), #15 (+5.69), #26 (-3.52) and #27 (-1.90).
+        This matches s4_summary.json.
+      - The binomial numbers are also correct:
+          P(26 <= X <= 31 | n = 32, p = 0.9) = 0.930.
+          Clopper-Pearson interval [0.710, 0.965].
+          With 12 teachers the band probability would be 0.607, so using 32 was the right call.
+      PASS on round-1 data. Round-2 fixes P3/P4 (h = 1e-4, sandwich SEs ~1.15x) can only
+      widen intervals or fix the #26 artefact. #27 at z = -1.90 becomes about -1.65 with
+      1.15x SEs, which is borderline. Coverage will land at 28-30/32, inside the band
+      either way.
+  Round-2 deliverables (P1-P6 of round1_decision.txt): NOT PRODUCED.
+      - s4_crb.json is still the 1.5 s version.
+      - Script hashes are stale.
+      - s4_outliers has not been rewritten.
+      - The relative-SE field in s4_summary.json is not fixed.
+      The numbers that S5 and S6 would quote are therefore still the transient-inflated ones.
+
+3. NEW FINDING FROM THIS REVIEW (P7 computed as a reviewer check, information only)
+  CRB, settle 8 s, sigma 0.42 uV, relative % unless marked (review_scratch/r2b_noEI.json):
+                         m_F    m_M (abs SE)    c1     c4    c1*c2   c3*c4
+    balanced   RICH      2.83   26.2 (0.025)    6.9    5.4    6.4     3.0
+    balanced   no EI     3.36   39.6 (0.037)   11.4    7.3    7.6     5.4
+    E-dom      RICH      3.83    4.0 (0.023)   30.8   19.4   18.2    11.7
+    E-dom      no EI    26.2    21.7 (0.128)   5890   6346   3617    3404
+    I-dom      RICH      5.18   12.7 (0.064)    6.6    7.1    9.6     3.0
+    I-dom      no EI     5.66   13.9 (0.070)    9.3    9.9   14.9     5.8
+  Reading:
+  a. H1 does NOT depend on EI1000. Without it, m_F stays at 3.4% / 5.7%. This is good news:
+     the H1 pass also holds for a protocol TMS can actually deliver.
+  b. At the E-dominant point, almost all of RICH's information comes from EI1000 (direct
+     I-channel input). Without EI1000:
+       - m_F goes 3.8% -> 26% and m_M 4% -> 22%;
+       - the raw parameters collapse to 3400-6300%.
+     The saturation lemma (idea J) therefore survives in the realisable protocol: margins
+     stay finite while the raw parameters become non-identifiable. But "precise" does not
+     survive. With excitatory-only pulses, the E-dominant margins are identifiable but not
+     precise.
+  c. At the balanced point, the realisable c3*c4 (5.4%) is still competitive with m_F (3.4%).
+     The "margins vs parameters" contrast should not be told through c3*c4 at the balanced
+     point under any protocol.
+  Recommendation: make P7 MANDATORY (information-only row, no threshold). The current S4
+  framing ("precise under a rich protocol; stays identifiable where saturation makes the raw
+  gains non-identifiable") would otherwise rest on an input that TMS cannot select, at
+  exactly the point where it matters (E-dominant). This does not change any pass criterion.
+
+4. REVIEW OF THE ROUND-2 PLAN (to be applied on resume)
+  - P1a (start at the equilibrium): sound. Forward Euler and RK4 both have their fixed points
+    exactly at f(x) = 0, so the equilibrium start is stationary for both teacher and student.
+    An equilibrium start has a caveat near Hopf: it still needs the right branch (the
+    equilibrium nearest the 8 s settle), as the plan says.
+  - P2d (redo only the 6 flagged teachers if needed): acceptable. The other 26 teachers have
+    null rms = 0.000 uV at 1.5 s. #0 and #25 (0.001 uV) are negligible.
+  - P3c rule: fix it in DECISIONS.md before computing coverage, as written.
+  - P4: name the primary likelihood before seeing coverage. I recommend the sandwich SE,
+    because the data really are baseline-corrected.
+  - P6: also add the stationary-start rationale to the s4_precision.py docstring.
+  - Add P7 as mandatory (section 3), with both rows in s4_crb.json and the figure.
+  Nothing on disk needs undoing. Round 2 can resume from round1_decision.txt with the P7
+  change.
+
+5. POINTS FOR WILLIAM'S REVIEW OF S1-S4 (agreeing with the worker's list, with ranking)
+  Most consequential first:
+  (1) Scope. The linear (S2) and Popov (S3) results are small-signal. SP1000 pulses lie
+      33-500x outside the certified region. The paper must say that what it certifies is the
+      operating point, not the pulse response.
+  (2) Decisions taken during the runs that a referee will read as post hoc:
+      - S2(b) uses the signed/winding m_M;
+      - S2(c) uses a threshold the worker chose and a corrected metric;
+      - the S4 teacher filter was relaxed from 1e-3 to 1 mV (before coverage results, logged).
+      Each is defensible but should be disclosed in the paper's methods.
+  (3) The protocol realisability finding in section 3 (EI1000 / to_i).
+  (4) Bookkeeping (hashes, captions). Cheap; do it at round 2.
+
+6. PROBLEM-DEFINITION REFLECTION (adds to problem_reflection.txt; ideas A-K not repeated)
+  L. IDENTIFIABILITY THROUGH THE UNSATURATED CHANNEL.  [adopt in this paper as a remark +
+     the P7 row; theory -> journal]
+     Statement: with an excitatory-only impulsive input, a margin is precisely identifiable
+     only where the excitation trajectory passes through unsaturated slopes. At saturated
+     (E-dominant) operating points, precision requires recruiting the inhibitory loop by
+     some route other than direct I input.
+     Evidence: section 3. Removing EI1000 leaves the balanced and I-dominant points almost
+     unchanged (m_F 3.4%, 5.7%). At the E-dominant point, m_F goes 3.8% -> 26% while the raw
+     parameters reach 3400-6300%.
+     Practical value: tells clinicians when single-site excitatory TMS is not enough. Use
+     paired-pulse/SICI-type timing to engage inhibition, or report "margin identifiable,
+     imprecise" for hyperexcitable (E-saturated) cortex. That is exactly the AD-relevant regime.
+     Theoretical value: a persistence-of-excitation condition for Lur'e systems with a
+     positive, single-channel, impulsive input. The Fisher information about a loop gain is
+     carried by the slope integrated along the forced trajectory. This is not covered by
+     standard PE/D-optimal design, which assumes unconstrained-sign inputs.
+     Cost: minutes for the row (done here). A lemma with a proof sketch takes about 1 day.
+  M. RESOLUTION AS DISTINGUISHABLE STAGES ALONG THE DISEASE PATH.  [adopt as presentation
+     in S5; no criterion change]
+     Statement: report the readout's precision as the number of statistically
+     distinguishable E/I stages along the one-parameter path m -> theta(m). This is the
+     Fisher-Rao length of the path under the protocol, divided by a 2-SE step. Report it
+     instead of a relative CRB at isolated points.
+     Evidence:
+       - m_M's absolute SE is 0.023-0.064 (RICH), 0.037-0.128 without EI1000.
+       - Across the E/I axis, m_M spans about 0.037 -> 0.645 (round-1 reviewer).
+       - Relative SEs near Hopf (26-40%) look poor but hide this resolution.
+     Practical value: maps directly to staging (how many severity levels a single session
+     can tell apart), which is the clinical question for AD/PD progression and for
+     TMS/DBS dose response.
+     Theoretical value: information geometry on a disease manifold. It also shows whether
+     the margin coordinate loses information relative to the full parameter (an efficiency
+     ratio of the margin as a sufficient summary along the path).
+     Cost: cheap. It reuses the S5 Jacobians, about 15 min of compute.
+  N. MODEL ERROR AS THE BINDING LIMIT NEAR HOPF.  [defer to journal; reinforces D]
+     Statement: near instability, the margin's error budget is dominated by model
+     misspecification rather than EEG noise, so precision claims need a bias bound as well
+     as a CRB.
+     Evidence: the Euler-vs-RK4 mismatch alone costs chi2 of 8-14 at the truth (round-1
+     review). Heavy coverage tails (#15, z = 5.7) persist with the optimiser excluded as a
+     cause. The brain-vs-JR mismatch is far larger than this.
+     Practical value: an honest error bar for a biomarker.
+     Theoretical value: a worst-case margin bias over a set of nearby Lur'e models (an
+     integral quadratic constraint (IQC)-style uncertainty set on the PSP kernels).
+     Cost: medium (days). Not for the CDC version.

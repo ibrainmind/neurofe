@@ -1,0 +1,86 @@
+S4 (PRECISION OF MARGINS VS PARAMETERS), ROUND 1: DECISION (2026-11-26)
+Decision: ITERATE (round 2 of max 3)
+
+Relayed user request: "we could hold on current stages, and review previous steps and then
+resume". An ITERATE keeps the workflow at S4 (it does not advance to S5). That matches the hold.
+The fixes below are a review of S4's own steps before resuming.
+
+RATIONALE
+  H1 and H2 pass, and the reviewer showed both are robust:
+    - H1: <= 2.83% / 5.28% under every variant (finite-difference step, likelihood, settle length).
+    - H2: 28-29/32 under every variant.
+  The pass/fail verdict will not change in round 2. But three major issues affect the numbers
+  and the framing that S5 and S6 will quote, and each is cheap to fix:
+    M1 The settle transient inflates the balanced-point precision (spot-checked in
+       review_scratch/r2_settle.json):
+         - Null rms 0.013 uV at 1.5 s settle vs 2e-8 uV at 8 s.
+         - RICH m_M CRB 14% -> 26%; c1 2.1% -> 6.9%. SP1000 m_F 6.6% -> 12.2%.
+         - The E- and I-dominant points do not change.
+       This reverses one of the worker's stated caveats. S5 uses the balanced node as its
+       healthy reference, so this has to be fixed before S5.
+    M2 The explanation of the coverage misses is partly wrong:
+         - #26 is an artefact of the h = 1e-3 finite-difference Jacobian.
+         - #6 is locally Gaussian.
+    M3 The SEs ignore the correlation created by baseline correction. They are 6-15% too small.
+  None of this is a scientific failure. These are fixable defects, so the rules say ITERATE.
+
+INSTRUCTIONS FOR ROUND 2 (in priority order; compute budget <= 45 min total)
+  P1 Stationarity fix for (i) the CRB.
+     a. Before running anything, fix and log in DECISIONS.md the primary initial condition:
+        start the node at its stable equilibrium (preferred: the Euler fixed point equals the
+        ODE equilibrium; use the root nearest a short settle), or settle >= 8 s.
+     b. Rerun the crb part at all 3 points x {SP1000, RICH} (and SP250 and DOSE for
+        information) with the primary setting.
+     c. Report the old 1.5 s numbers as a sensitivity column, never as primary.
+     d. Regenerate s4_crb.json with a current script hash and redraw s4_crb.png.
+     e. Re-evaluate H1 on the new numbers. Do not change the threshold.
+  P2 Stationarity for (ii) the posterior.
+     a. Flag the teachers whose 1.5 s settle still rings: #0, #7, #10, #20, #25, #31
+        (null rms > 0; see r2_settle.json).
+     b. Teacher and student share the initial condition, so the fits are self-consistent.
+        But the transient adds artificial information.
+     c. Preferred fix:
+        - regenerate the teacher data from the equilibrium (or an 8 s settle), with the same
+          noise seed;
+        - polish with LM from the existing MAPs (12 iterations), with the student also
+          started stationary;
+        - recompute the Laplace step;
+        - report coverage.
+     d. If the pilot says (c) takes > 30 min: do (c) only for the flagged teachers and keep
+        the rest. State that you did this.
+     e. Do not rerun Adam.
+  P3 Finite-difference step for the Laplace SE (M2).
+     a. Recompute the Gauss-Newton Jacobian with h = 1e-4. Check h = 1e-5 on a subset.
+     b. Report coverage of m_F and m_M at both h values.
+     c. Choose the primary h by a stated rule fixed before you look at coverage, e.g. the
+        largest h at which SE(m_F) changes by < 5% when h is halved.
+  P4 Likelihood (M3).
+     a. Report SEs under the correct likelihood for baseline-corrected noise (or sandwich SEs)
+        next to the naive iid SEs, in both (i) and (ii).
+     b. Report H2 coverage under each.
+     c. Name one as primary and state why. The reviewer's r1_sandwich.py can be reused.
+  P5 Rewrite the outlier section (s4_outliers / report):
+       - one finite-difference artefact (#26, covered at h <= 1e-4);
+       - 1-2 truly non-Gaussian posteriors (#15; #6 is locally Gaussian, a tail event);
+       - the Euler-vs-RK4 model error costs chi2 of 8-14 at the truth.
+     Keep S5(F) (profile likelihood on #6, #15, #26, #27 + 2 controls) as already planned.
+  P6 Minor fixes:
+       - s4_summary.json: log_c1c2/log_c3c4 rel-SE field -> 100*SE(log) (or remove it).
+       - Add the structural reason for the E-dominant result: lamE = 3e-4, the E loop is
+         saturated, so c1 and c2 are invisible, and m_F = 1 + lamI does not depend on them.
+       - Correct the stall length (~1800 s).
+       - Refresh all script hashes.
+  P7 Optional (information only, no threshold, <= 5 min): a "TMS-realisable" CRB row.
+     a. Run RICH without EI1000. Its 50% I-channel routing (to_i) is a model assumption, not
+        something TMS can select.
+     b. Report how much of the RICH gain survives (see problem_reflection idea K).
+  Framing in the report:
+    Use "precise under a rich protocol; robust where the raw parameters collapse (saturation)".
+    Do not use "margins precise, parameters not". Update the c3*c4 comparison after P1.
+    Report m_M with absolute SEs.
+
+CAVEATS CARRIED FORWARD
+  - p is known in S4. S5(A) tests p free (H4).
+  - The precision numbers are local CRB statements about the nonlinear simulator.
+  - The Laplace tails will remain somewhat heavy even after P3. S5(F) adds profile intervals.
+  - EI1000 relies on a to_i assumption (S1 caveat).

@@ -1,0 +1,121 @@
+SUB-CORTEX (LCF / CRRP) RE-DEVELOPMENT: STATUS, DATA AND NEXT STEPS
+====================================================================
+Last updated 2026-11-28. Code: syn_brain/subcortex/. Papers: literature/LCF_HCP_*.pdf,
+literature/CRRP (3).pdf, literature/LOCF_RL (2).pdf.
+
+
+1. WHAT THIS WORK IS
+--------------------
+We re-implement the observer-controller models of cortex + thalamus / basal ganglia (Z. Wang,
+LCF and CRRP) and test whether their claims survive controls:
+  ocf.py         model library: SC drift, inverse-Lyapunov A*, LQR / Kalman gains, the LCF
+                 eq. (13) closed loop, the textbook observer loop (2n states), CRRP's plant,
+                 FC from the Lyapunov covariance, finite-sample FC.
+  study.py       experiments E1-E7 (synthetic subjects E1-E6, real fMRI E7).
+  real_fmri.py   download + parcellation of public resting-state fMRI (section 3).
+
+Note on LCF eq. (13): as printed, Ks = L Bs R^-1 does not type-check; we use Ks = L R^-1 (the
+only reading that does) and flag it.
+
+
+2. EXPERIMENT STATUS
+--------------------
+  E1  circularity / specificity: does the pipeline fit subjects with NO subcortex (NOSUB) or
+      random coupling (RAND) as well as true observer subjects (OBS)?   NOT RUN (CPU-heavy;
+      started 2026-11-27, stopped on purpose because the laptop was too slow).
+  E2  Kc ~ inverse degree is an algebraic property of LQR with Bc = I.   DONE (E2.json)
+  E3  split non-identifiability of cortex vs subcortex "energies" + Fisher rank by data type.
+      NOT RUN (heaviest; finite-difference Fisher over 6 parameters, 400-state loop).
+  E4  energies are set by the design grid (Qc, Rs), the fit is not.      DONE (E4.json)
+  E5  LCF eq. (13) operator vs textbook observer loop, same gains.       DONE (E5.json)
+  E6  CRRP nesting forces tr(P_CB) <= tr(P_BG) <= tr(P_THA) for any C.   DONE (E6.json)
+  E7  real fMRI (ABIDE, 102 controls), cortex only, synthetic C / Bs.    DONE (E7.json)
+
+Results JSONs live in syn_brain/results/subcortex/ (gitignored; rerun to regenerate).
+Run:  PYTHONPATH=. .venv/bin/python -m syn_brain.subcortex.study E1 E3      (from repo root)
+Rough cost: E2/E4/E5/E6 minutes; E7 ~7 min; E1 and E3 likely hours on a laptop. Run on a
+server, e.g. with nohup, and check results/subcortex/E1_E3.log.
+
+
+3. PUBLIC DATA DOWNLOADED TO VALIDATE THE SUB-CORTEX MODELS
+-----------------------------------------------------------
+Why not HCP: LCF and CRRP use HCP S1200 (4 x 1200 TRs, TR 0.72 s, Seitzman sub-cortical ROIs).
+HCP needs a ConnectomeDB account and signed data-use terms, so it could not be fetched.
+
+What we used: ABIDE Preprocessed (Preprocessed Connectomes Project; C-PAC, band-pass, no GSR),
+typical controls only (DX_GROUP = 2, quality-checked), the longest-run sites:
+    UM_1  52 subjects, 296 vols, TR 2.0 s
+    USM   24 subjects, ~236 vols, TR 2.0 s
+    PITT  26 subjects, 196 vols, TR 1.5 s
+Per subject we extract
+    cortex     Schaefer-200 / 7 networks (same atlas as our SC)          (T, 200)
+    subcortex  61 non-cortical Seitzman-2018 ROIs, 4 mm spheres          (T, 61)
+               thalamus 12, basal ganglia 16, cerebellum 27, hippocampus 4, amygdala 2
+               (the atlas CRRP uses for its THA / BG / CB routes)
+    HO         14 Harvard-Oxford subcortical nuclei (coarse cross-check)  (T, 14)
+all detrended and z-scored.
+
+Where it is:
+    syn_brain/results/subcortex/real/abide_schaefer200.npz   (29 MB, COMMITTED despite the
+        results/ ignore rule, so other machines do not need the 15 GB download)
+        keys: ts, ts_sub, ts_ho (object arrays, one per subject), site, sub, tr, labels,
+              sub_region (region of each Seitzman ROI), ho_labels
+    syn_brain/results/subcortex/real/subjects/*.npz  per-subject cache (local only)
+The raw 4D volumes (~15 GB in ~/nilearn_data/ABIDE_pcp) were DELETED on 2026-11-28 to free
+the laptop. To re-download (resumes from the per-subject cache, retry on S3 timeouts):
+    PYTHONPATH=. .venv/bin/python -m syn_brain.subcortex.real_fmri --sites UM_1 USM PITT
+Data-quality facts:
+  - 20 / 102 subjects (19 UM_1, 1 PITT) have cerebellar ROIs outside the field of view (zero
+    variance). Thalamus, basal ganglia and HO nuclei are complete in all subjects. Any CB
+    analysis must drop or mask those subjects.
+  - Split-half FC reliability (each run cut in two) is the ceiling for any held-out score:
+        cortex x cortex          0.58 overall (UM_1 0.61, USM 0.59, PITT 0.52)
+        THA+BG x THA+BG          ~0.47 (UM_1)
+        cortex x THA+BG block    ~0.43 (UM_1)
+    HCP gives ~0.9. ABIDE runs are 10-20x shorter, so a negative result here is weaker
+    evidence than an HCP replication would be.
+
+
+4. E7 RESULT (real data, 102 subjects, r(model FC, held-out FC), mean)
+----------------------------------------------------------------------
+    split-half reliability (ceiling)                  0.584
+    A* inverse Lyapunov of FC_train                   0.584  (= reliability, by construction)
+    LCF cortical gain only, q_inv = 10                0.583
+    LCF full (with subcortical term), q_inv = 10      0.557
+    LCF full, q_inv = 1                               0.435
+    group FC of the OTHER subjects (no fitting)       0.542
+    SC-only linear model (kappa 0.8)                  0.231
+    CRRP full                                         0.218
+    CRRP with L = 0                                   undefined (model FC = identity)
+    subject swap (A* model): own 0.53, other subjects 0.28
+Reading: LCF's "within-subject cross-validation" score is the FC split-half reliability; the
+subcortical observer term adds nothing and lowers it. CRRP is at the SC-only level.
+Limitation: E7 still uses SYNTHETIC cortex<->subcortex blocks (C, Bs) and ignores the real
+subcortical time series.
+
+
+5. NEXT STEPS (proposed, in order)
+----------------------------------
+  1. Run E1 and E3 on a server (synthetic). E1 is the synthetic twin of E7.
+  2. E8, real sub-cortex test using ts_sub (THA + BG; CB only in full-coverage subjects):
+       a. LCF eq. (2) assumes y_s = C_CS x_c. Test how much subcortical signal is explained
+          as a linear readout of cortex, cross-validated across time, against the
+          split-half ceiling and a shuffled-time null.
+       b. CRRP's route hierarchy: does the THA < BG < CB observer-energy ordering appear in
+          real data beyond what E6 shows is forced by the nesting?
+       c. Replace the synthetic C / Bs with FC-derived or (if obtainable) tractography
+          cortex-subcortex blocks and rerun E7.
+  3. Write E1-E8 up as the report (templates/report_template.md -> PDF via reportlab,
+     reports/subcortex_observer_study.pdf), with "How this conclusion could be wrong".
+  4. If ConnectomeDB access is available, add an HCP S1200 fetcher and replicate E7/E8 on
+     the papers' own data (long runs, ceiling ~0.9).
+  Optional extra open data if more length is needed: Midnight Scan Club (OpenNeuro
+  ds000224, 10 subjects x 10 x 30 min rest), but it needs fMRIPrep preprocessing first.
+
+
+6. RUNNING ON ANOTHER MACHINE
+-----------------------------
+  git pull (branch synthetic_brain); create .venv with numpy, scipy, scikit-learn, nilearn
+  (0.12.x), nibabel, pandas. external/pytepfit SC files are needed for the anatomy
+  (scripts/fetch_pytepfit_data.sh for the large .mat). E7 needs only the committed
+  abide_schaefer200.npz; re-download of raw volumes is only needed for a new atlas / ROI set.

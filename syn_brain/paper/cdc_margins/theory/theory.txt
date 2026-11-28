@@ -1,0 +1,356 @@
+THEORY FOR THE CDC MARGINS PAPER (step S1, round 1)
+Identifiable stability margins of a Jansen-Rit node
+(2026-11-26; verified by theory/check_symbolic.py -> results/s1_check.json, 41/41 checks pass)
+
+Notation: x' = dx/dt; s = Laplace variable; N_a(s) = a^2/(s+a)^2, N_b(s) = b^2/(s+b)^2
+(unit DC gain). beta(w) = U tanh(w/U), U = 500. S(z) = vmax / (1 + exp(r (v0 - z))).
+All numbers below are for effective parameter values (core/params.py: a = 101, b = 51,
+c1 = 135.01, c2 = 108.01, c3 = c4 = 33.76, k = 10.5, A = 3.25, B = 22, v0 = 6, r = 0.56,
+vmax = 5) with the E/I balance multiplier m of the explainer (c1, c2 x sqrt(m); c3, c4 / sqrt(m)).
+
+
+==============================================================================================
+1. THE PLANT AS CODED (core/node.py, function `sub` inside simulate_rows)
+==============================================================================================
+States x = (P, E, I, Pv, Ev, Iv) in R^6. Continuous-time model that the Euler code integrates
+(dt = 0.1 ms, 10 sub-steps per 1 ms sample):
+
+   P'' + 2a P' + a^2 P = A a * beta( S(E - I) )
+   E'' + 2a E' + a^2 E = A a * [ beta( c2 S(c1 P) ) + p + k u(t) ]
+   I'' + 2b I' + b^2 I = B b * beta( c4 S(c3 P) )
+
+   output (node units)   y(t) = gamma (E - I)(t),  gamma = 5e-4 * ||lm||  (S2O x readout_gain)
+   (node.py also subtracts the mean of the first 100 samples; a constant, irrelevant below.)
+
+WHERE THE INPUT ENTERS. In node.py, rE = U tanh(c2 E_s / U) + uE with uE = k u(t) + p
+(tonic). The TMS input k u and the tonic drive p are added OUTSIDE (after) the tanh bound.
+This matches neurofe/models/jansen_rit.py (lines ~427-433: "added AFTER the tanh") and
+core/diffsim.py. Consequence: the input gain into the Ev equation is exactly A a k, with no
+tanh slope factor, at every operating point (check A2, C3).
+  CORRECTION to control_formulation.txt section 1.1, which says "in the single-node code the
+  input k u enters inside beta". That is not what node.py does; both codes add it outside.
+  (In the network code the long-range coupling g*coupling and the process noise DO enter
+  inside the E-channel tanh; only the TMS input is outside. Relevant for the network
+  extension, not for this paper.)
+  u(t) is piecewise constant on 1 ms samples (pulses are integer-ms boxcars), i.e. a known
+  zero-order-hold input; the 10 ms pulse "SP1000" has amplitude 1000 in units of u.
+
+WHAT KAPPA IS. kappa = gamma k A / a  (units: output per unit u, at DC of the input filter).
+It lumps the readout gain gamma (leadfield norm x 5e-4), the stimulus gain k, and A/a
+(the DC gain of the excitatory PSP kernel A a/(s+a)^2). For readout gain ||lm|| = 1,
+kappa = 5e-4 x 10.5 x 3.25/101 = 1.689e-4 at nominal (all three study points, since m does
+not change k, A, a).
+
+
+==============================================================================================
+2. LINEARISATION, LOOP GAIN, TRANSFER FUNCTION
+==============================================================================================
+2.1 Composite local slopes. At an equilibrium x* = (P*, E*, I*, 0, 0, 0), v* = E* - I*,
+define the slopes of the three bounded firing-rate maps, INCLUDING the tanh bound:
+   sigma_P = beta'(S(v*)) S'(v*)
+   sigma_E = beta'(c2 S(c1 P*)) c2 c1 S'(c1 P*)
+   sigma_I = beta'(c4 S(c3 P*)) c4 c3 S'(c3 P*)
+with beta'(w) = sech^2(w/U), S'(z) = r S(z)(1 - S(z)/vmax). All three are > 0 for every
+finite state (sigmoid and tanh are strictly increasing).
+
+2.2 Jacobian (verified entrywise against sympy differentiation of the coded RHS, check A3):
+   J = [ 0      0      0      1    0    0  ]
+       [ 0      0      0      0    1    0  ]
+       [ 0      0      0      0    0    1  ]
+       [ -a^2   Aa sP  -Aa sP -2a  0    0  ]
+       [ Aa sE  -a^2   0      0    -2a  0  ]
+       [ Bb sI  0      -b^2   0    0    -2b]
+   Bu = (0, 0, 0, 0, A a k, 0)^T,   C = gamma (0, 1, -1, 0, 0, 0).
+
+2.3 DC loop gains (identical to regime_linear in jr_parameters_explainer.py, check C2):
+   lambda_E = (A/a)^2      sigma_P sigma_E      (excitatory loop P -> E -> P, positive)
+   lambda_I = (A/a)(B/b)   sigma_P sigma_I      (inhibitory loop P -> I -> P, negative)
+
+2.4 Open loop seen from the pyramidal input (break the loop at v = E - I):
+   v = H_a (sigma_E P + k u) - H_b sigma_I P,   P = H_a sigma_P v,
+   H_a = A a/(s+a)^2 = (A/a) N_a,  H_b = (B/b) N_b
+   =>  L(s) = lambda_E N_a(s)^2 - lambda_I N_a(s) N_b(s).
+L depends on (a, b, lambda_E, lambda_I) only. L is stable (poles -a (x4), -b (x2)), L(0) =
+lambda_E - lambda_I, L(jw) -> 0 as w -> infinity.
+
+2.5 Transfer function u -> y and characteristic polynomial (checks A4-A7):
+   T(s) = kappa N_a(s) / (1 - L(s)) = kappa a^2 (s+a)^2 (s+b)^2 / D(s)
+   D(s) = det(sI - J) = (s+a)^4 (s+b)^2 - lambda_E a^4 (s+b)^2 + lambda_I a^2 b^2 (s+a)^2
+   1 - L(s) = D(s) / [ (s+a)^4 (s+b)^2 ].
+D is monic of degree 6; only its s^2, s^1, s^0 coefficients depend on (lambda_E, lambda_I).
+D(0) = a^4 b^2 (1 - lambda_E + lambda_I).
+
+2.6 Numerical confirmation at the three study points (results/s1_check.json):
+  charpoly(J) (finite-difference Jacobian of a node.py-literal RHS) = D(s) coefficientwise to
+  <= 1.5e-8 relative; C(jwI - J)^-1 Bu = T(jw) at 7 frequencies (0-200 Hz) to <= 1.8e-7.
+
+               sigma_P  sigma_E  sigma_I  lambda_E  lambda_I   m_F    m_M    f*(Hz)  lead eig
+  balanced      0.696    610      410     0.439     3.959     4.519  0.094  10.20   -2.25 +- j2pi 10.18
+  E-dominant    0.429    0.573    245     0.00025   1.460     2.459  0.589   9.24   -17.4 +- j2pi 8.44
+  I-dominant    0.370    2301     354     0.882     1.817     1.935  0.500   6.82   -10.7 +- j2pi 6.57
+  (balanced m=1,p=150; E-dominant m=1.87,p=105; I-dominant m=0.53,p=240; active branch.)
+  Note sigma_E and sigma_I are 1e-4 to 0.2 of the global slope bound c1 c2 r vmax/4 = 1.02e4,
+  c3 c4 r vmax/4 = 798: the local slope sectors are far narrower than the global ones (relevant
+  to the certificate, section 5, risk R1 of control_formulation.txt).
+
+
+==============================================================================================
+3. MARGINS
+==============================================================================================
+Definition 1 (fold margin).  m_F = 1 - L(0) = 1 - lambda_E + lambda_I = D(0) / (a^4 b^2).
+Definition 2 (modulus margin). m_M = min_{w >= 0} |1 - L(jw)| = 1 / ||S||_inf, S = 1/(1 - L);
+   w* = argmin (the most fragile frequency); f* = w*/(2 pi).
+
+Facts (each elementary; numerically checked in C7):
+ (F1) Closed-loop (local) stability. Since L is stable, by the argument principle the
+      equilibrium is linearly stable (D Hurwitz) iff the Nyquist curve 1 - L(jw), w in R,
+      has zero net winding around 0. D monic and Hurwitz => D(0) > 0, so m_F > 0 is
+      NECESSARY for stability.
+ (F2) m_M <= min(1, |m_F|): take w = 0 and w -> infinity.
+ (F3) Bifurcations. A real eigenvalue crosses 0 iff m_F = 0 (fold; D(0) = a^4 b^2 m_F).
+      A pair crosses the imaginary axis at +-j w0 iff 1 - L(j w0) = 0, i.e. m_M = 0 with
+      w* = w0 (Hopf when w0 > 0). So m_M = 0 exactly on the union of fold and Hopf sets,
+      and on any connected set of parameters that contains a stable point and on which
+      m_M > 0, every point is stable. m_M > 0 alone does NOT certify stability (an unstable
+      point away from the boundary also has m_M > 0); m_M is a margin on the stable
+      component. Code that uses m_M as a stability test must also check the winding number
+      (or D Hurwitz).
+ (F4) Robustness meaning of m_M. If D is Hurwitz and Delta(s) is any stable LTI perturbation
+      of the loop with ||Delta||_inf < m_M, then 1 - L - Delta = (1 - L)(1 - S Delta) and
+      ||S Delta||_inf < 1, so the perturbed loop remains stable (small gain). Hence m_M is
+      the radius of unstructured additive loop uncertainty tolerated, and 1/m_M is the peak
+      amplification of perturbations entering at the pyramidal input (at f*).
+ (F5) Interpretation at the study points. All three active states have lambda_I > lambda_E,
+      so m_F > 1: on the active branch the fold is far, and the binding margin is m_M at the
+      alpha/theta frequency (balanced point: m_M = 0.094 at 10.2 Hz, close to the Hopf set,
+      lightly damped 10 Hz ringing). The fold margin becomes small only near the
+      quiet/active jump (p ~ 115-120 at m = 1) or for strong E-dominance at low p. This
+      should shape the paper: m_M is the primary readout; m_F is the readout of
+      bistability / hyperexcitability of the switch type.
+ (F6) Euler discretisation. node.py integrates with forward Euler at dt = 0.1 ms, which
+      shifts a continuous eigenvalue -sigma + j w to approximately -sigma + w^2 dt/2: +0.20 /s
+      at the balanced point (lead real part -2.25 -> about -2.05), +0.14 and +0.09 /s at the
+      other two. The margins here are of the continuous model; the simulator is slightly
+      less damped. S2(a) (finer-step teacher vs T(s) impulse response) will show whether
+      this matters near the Hopf set.
+
+
+==============================================================================================
+4. IDENTIFIABILITY
+==============================================================================================
+Setting. The experiment is a small-signal TMS response around a stable equilibrium:
+y = T * u with u a known nonzero input (e.g. a 10 ms boxcar, U(s) = amp (1 - e^{-s tau})/s,
+whose only zeros are s = j 2 pi n/tau, n != 0, so T = Y/U is well defined). The "observation"
+is the function T(s). The true parameters theta = (a, b, c1..c4, k, A, B, v0, r, vmax, p,
+gamma) enter T only through eta = (kappa, a, b, lambda_E, lambda_I).
+
+Lemma 1 (global identifiability of eta). Let
+   Theta_g = { eta = (kappa, a, b, lambda_E, lambda_I) : a > 0, b > 0, a != b, kappa != 0,
+               lambda_E != 0, lambda_I != 0 }.
+The map eta -> T_eta(s) = kappa a^2 (s+a)^2 (s+b)^2 / D_eta(s) is injective on Theta_g.
+In particular eta is globally identifiable from T (hence from any noise-free response y = T*u
+observed on any time interval of positive length, see Remark 2).
+
+Proof.
+ Step 1 (coprimeness). The numerator N(s) = kappa a^2 (s+a)^2 (s+b)^2 has zeros only at -a
+   and -b. D(-a) = -lambda_E a^4 (b - a)^2 and D(-b) = lambda_I a^2 b^2 (a - b)^2, so
+   D(-a) D(-b) = -lambda_E lambda_I a^6 b^2 (a - b)^4 != 0 on Theta_g (check B5). Hence N and
+   D are coprime, and N/D with D monic is the unique reduced representation of T.
+ Step 2 (equal functions give equal polynomials). Let eta, eta' in Theta_g with T_eta =
+   T_eta'. Both representations are reduced with monic denominators, so D_eta = D_eta' and
+   N_eta = N_eta' (uniqueness of the reduced form of a rational function).
+ Step 3 ({a, b} from the zeros). The zero set of N with multiplicities is {-a (x2), -b (x2)},
+   so {a, b} = {a', b'} as sets.
+ Step 4 (labelling a vs b). Only the s^2, s^1, s^0 coefficients of D depend on lambda's
+   (check B2), so the s^5 coefficient is that of (s+a)^4 (s+b)^2, namely 4a + 2b (check B3).
+   If a' = b and b' = a, equality of s^5 coefficients gives 4a + 2b = 4b + 2a, i.e. a = b,
+   excluded. Hence a' = a, b' = b.
+ Step 5 (kappa). The leading coefficient of N is kappa a^2, so kappa' = kappa.
+ Step 6 (lambda's). R(s) := D(s) - (s+a)^4 (s+b)^2 = -lambda_E a^4 (s+b)^2 +
+   lambda_I a^2 b^2 (s+a)^2 is known. Its s^2 and s^0 coefficients give the linear system
+      [ -a^4        a^2 b^2 ] [lambda_E]   [R_2]
+      [ -a^4 b^2    a^4 b^2 ] [lambda_I] = [R_0]
+   with determinant a^6 b^2 (b^2 - a^2) != 0 (check B4). Hence lambda_E' = lambda_E,
+   lambda_I' = lambda_I.                                                               QED
+
+Genericity conditions, and which are sharp.
+  a != b      : SHARP. At a = b, D = (s+a)^2 [ (s+a)^4 - (lambda_E - lambda_I) a^4 ] (check
+                B6): only lambda_E - lambda_I is identifiable. Nominal b/a = 0.505, far
+                from 1; the posterior must stay away from a = b for the lemma to apply.
+  lambda_E, lambda_I != 0 : guarantee coprimeness (no pole-zero cancellation). They hold
+                for every finite state (slopes > 0, A, B, a, b > 0), so on the model's
+                parameter space they are automatic. But they can hold only barely: at the
+                E-dominant point lambda_E = 2.5e-4 (sigma_E = 0.57 because the excitatory
+                interneurons and their tanh bound saturate), so a pole sits within ~1e-4
+                (relative) of the zero at -a. lambda_E is then PRACTICALLY unidentifiable
+                although structurally identifiable; this is the "E-dominant collapse" of the
+                single-node study, now with a control-theoretic reason. m_F and m_M are
+                insensitive to lambda_E in that regime (a change of 1e-3 in lambda_E moves
+                m_F by 1e-3), so the margins remain well determined (to be quantified in S4).
+  kappa != 0  : k > 0, A > 0, gamma > 0 (the parcel must be visible in the leadfield).
+  stability   : not needed for the algebra, but needed to observe a small-signal response
+                around an equilibrium (and for Remark 2's Laplace transforms to exist).
+  small signal: the lemma is about the linearisation; see Remark 3.
+
+Remark 1 (minimality). Coprimeness (Step 1) means the 6-state realisation (J, Bu, C) is
+  minimal: controllable and observable. T therefore determines (J, Bu, C) up to a similarity
+  transform, and no state of the linearised node is hidden from the TMS-EEG channel.
+
+Remark 2 (from data to T). The pulse response y(t) of a stable LTI system is real-analytic
+  in t on every interval after the pulse ends (a finite sum of exponential polynomials), so
+  noise-free observation on any interval of positive length determines it everywhere, and
+  Y(s) = T(s) U(s) with U(s) known and not identically zero gives T = Y/U. With finite
+  samples: a degree-6 strictly proper system is determined by 12 consecutive Markov
+  parameters of its (sampled) impulse response (Ho-Kalman), so the 300 ms post-pulse window
+  is ample in the noise-free case; noise makes this a question of precision (S4).
+
+Corollary 1 (margins are identifiable). m_F = 1 - lambda_E + lambda_I, and m_M, w* are
+  functions of (a, b, lambda_E, lambda_I) alone (L depends on nothing else), hence
+  identifiable on Theta_g. w* is identifiable whenever the minimiser is unique (generic;
+  at all three study points it is unique).
+
+Corollary 2 (the synaptic parameters are not identifiable from the small-signal response).
+  The map theta_7 = log(a, b, c1, c2, c3, c4, k) -> log(eta) (with the equilibrium
+  recomputed for each theta) has rank 5 at all three study points (check C8; singular values
+  balanced 12.3, 2.97, 1.02, 0.92, 0.34). Since T depends on theta only through eta, by the
+  constant-rank theorem the set of theta_7 giving the same T is locally a 2-dimensional
+  manifold through the truth: c1..c4 are not (even locally) identifiable from T. Including
+  the fixed parameters (A, B, v0, r, vmax) the map is 12 -> 5 (rank 5), so 7 directions are
+  invisible. a, b and kappa are identifiable; c1 c2 and c3 c4 are identifiable only through
+  lambda_E, lambda_I, which also depend on the operating point (sigma's, hence p, v0, r,
+  vmax). The identifiable "coordinates" of a subject are exactly the mixed-feedback
+  description (time scales a, b; loop gains lambda_E, lambda_I) of control_formulation 7.1.
+
+Remark 3 (scope; how this could be wrong).
+  (i) The lemma is about the small-signal (linear) response. The actual SP1000 pulse is not
+      small (it drives the node far into the nonlinearity at some operating points), and the
+      tanh bound and sigmoid curvature carry extra information about the c's; the
+      single-node study found some c-combinations weakly identifiable from strong pulses.
+      Corollary 2 is therefore a statement about T, not about every protocol. The margins
+      remain identifiable in either case (more information cannot hurt), but the claim
+      "c's are not identifiable" must be stated as "not identifiable from the small-signal
+      response / only weakly from the full nonlinear response", with S4 numbers.
+ (ii) The baseline (equilibrium level E* - I*) is removed by node.py's baseline correction,
+      so it adds no information here; with DC-coupled data it would add one more equation.
+ (iii) The Euler-discretised simulator is a discrete-time system whose T differs slightly
+      from the continuous one (F6); S2(a) quantifies it.
+
+
+==============================================================================================
+5. NONLINEAR CERTIFICATE (formulation to be computed in S3)
+==============================================================================================
+5.1 Incremental Lur'e form around x*. With dx = x - x*, q = Cq dx,
+   dx' = A0 dx + Bp psi(q)
+   A0 = blockdiag filters: rows 0-2 = [0 | I3], rows 3-5 = [-diag(a^2,a^2,b^2) | -diag(2a,2a,2b)]
+   Cq = [ e2 - e3 ;  e1 ;  e1 ]   (q1 = dE - dI = dv, q2 = q3 = dP; states indexed 1..6)
+   Bp = [ A a e4,  A a e5,  B b e6 ]
+   psi_1(q1) = beta(S(v* + q1)) - beta(S(v*))
+   psi_2(q2) = beta(c2 S(c1 (P* + q2))) - beta(c2 S(c1 P*))
+   psi_3(q3) = beta(c4 S(c3 (P* + q3))) - beta(c4 S(c3 P*))
+   (u = 0, tonic p absorbed into x*). A0 is Hurwitz; psi_i(0) = 0; each psi_i is increasing
+   and bounded; psi_i'(0) = sigma_P, sigma_E, sigma_I. The minus sign of the inhibitory loop
+   is carried by Cq (q1 = dE - dI), so all three nonlinearities are monotone increasing.
+
+5.2 Local slope sectors. For radii R = (R1, R2, R3) let
+   alpha_i(R) = min_{|q| <= R_i} psi_i'(q),   mu_i(R) = max_{|q| <= R_i} psi_i'(q).
+   Then 0 < alpha_i <= sigma_i <= mu_i and, on the box |q_i| <= R_i, psi_i satisfies the
+   slope (hence sector) condition (psi_i(q) - alpha_i q)(mu_i q - psi_i(q)) >= 0.
+   Note: the global slope bounds (c1 c2 r vmax/4 = 1.0e4 etc.) include the steep part of
+   the sigmoid and the fold-unstable gains, so a global certificate is impossible wherever
+   the node is bistable; the certificate is necessarily local.
+
+5.3 Certificate (multivariable circle criterion with diagonal multipliers). With
+   Ka = diag(alpha_i), Km = diag(mu_i): find P = P^T > 0, Tau = diag(tau_i) >= 0, eps > 0 with
+      [ A0^T P + P A0 - Cq^T Ka Tau Km Cq - Cq^T Km Tau Ka Cq + eps I    P Bp + Cq^T (Ka + Km) Tau ]
+      [ (P Bp + Cq^T (Ka + Km) Tau)^T                                    -2 Tau                    ]  <= 0.
+   Then V = dx^T P dx satisfies V' <= -eps |dx|^2 whenever q stays in the box (add the
+   nonnegative sector terms 2 sum tau_i (psi_i - alpha_i q_i)(mu_i q_i - psi_i)).
+   Certified region of attraction: Omega(R) = { dx^T P dx <= c(R) } with
+   c(R) = min_i R_i^2 / (Cq_i P^-1 Cq_i^T), the largest sublevel set inside the box; Omega is
+   forward invariant and every trajectory starting in it converges to x*.
+   Variants for S3: Popov (add eta_i >= 0 times d/dt of the integral of psi_i, valid because
+   psi is time-invariant) and Zames-Falb/O'Shea multipliers for slope-restricted psi (less
+   conservative; fallback if the circle LMI is infeasible).
+
+5.4 Certified robustness margin rho* (as in plan.txt). Parametrise the sector symmetrically
+   around the linearisation: Ka = (1 - rho) Sigma, Km = (1 + rho) Sigma, Sigma =
+   diag(sigma_P, sigma_E, sigma_I), 0 <= rho < 1, and
+      rho* = sup { rho : LMI of 5.3 feasible }.
+   Two outputs per operating point:
+    (a) rho*  (how much the slopes may vary while the circle certificate still holds);
+    (b) the certified region: R_i(rho) = largest radius on which psi_i' stays inside
+        [(1 - rho) sigma_i, (1 + rho) sigma_i], then c(R(rho)); report the rho in [0, rho*]
+        that maximises the certified region, in units of dv (mV) and as a TMS pulse size.
+   Linear comparison (conservatism): rho_lin = sup { rho : A0 + Bp diag(g) Cq Hurwitz for all
+   g in the box [(1 - rho) Sigma, (1 + rho) Sigma] } (by gridding/vertices plus a 1-D edge
+   check), and the relation to m_M: a common relative slope change rho changes lambda_E,
+   lambda_I by factors in [(1-rho)^2, (1+rho)^2], so rho_lin can be compared with the
+   smallest rho that drives m_M (or m_F) to 0. Report rho*/rho_lin.
+   Falsification test (S3 pass criterion): simulate from initial conditions sampled inside
+   Omega and on its boundary; any divergence or sustained oscillation is a false certificate.
+
+5.5 Expected difficulty (prior to computing). At the balanced point m_M = 0.094 at 10.2 Hz:
+   the linear loop is close to Hopf, so even small rho may break the circle criterion; rho*
+   is likely small (a few percent) there and larger at the I- and E-dominant points
+   (m_M 0.50 and 0.59). That ordering (rho* tracking m_M) is itself a falsifiable prediction
+   for S3.
+
+
+==============================================================================================
+6. WHAT IS VERIFIED BY check_symbolic.py (41 checks, all PASS)
+==============================================================================================
+ A1-A3  Jacobian of the literal node.py RHS = slope-parametrised J (symbolic, generic state).
+ A2     Input column = (0,0,0,0,A a k,0): input outside the tanh.
+ A4     det(sI - J) = D(s).        A5  C adj(sI-J) Bu = kappa a^2 (s+a)^2 (s+b)^2, kappa = gamma k A/a.
+ A6     1 - L = D/((s+a)^4 (s+b)^2).   A7  kappa N_a/(1-L) = T.
+ B1-B7  deg/monic; lambda-free top coefficients; s^5 coeff 4a+2b; det a^6 b^2 (b^2-a^2);
+        D(-a)D(-b) = -lambda_E lambda_I a^6 b^2 (a-b)^4; a=b degeneracy; D(0) = a^4 b^2 m_F.
+ C1-C8  per study point: equilibrium and lambda's equal the explainer's; input column;
+        charpoly(J) = D; C(jwI-J)^-1 Bu = T(jw); exact round-trip eta -> T -> eta (rel <= 2e-11);
+        m_M <= min(1,|m_F|) and stability consistent; rank 5 of theta_7 -> eta.
+
+
+==============================================================================================
+7. ADDENDUM (step S2, 2026-11-26): items carried forward from the S1 decision
+==============================================================================================
+7.1 Pulse routed into the I channel (node.py to_i > 0; EI1000 has to_i = 0.5).
+   node.py adds uI = to_i k u OUTSIDE the tanh of the I channel, so the input matrix is
+   [B_E, to_i B_I] with B_E = A a k e5, B_I = B b k e6. From the same signal-flow graph
+   (I = H_b (sigma_I P + k u_I)):
+      T_I(s) = -gamma k (B/b) N_b(s) / (1 - L(s)) = -gamma k B b (s+a)^4 / D(s),
+   and y = T_E u + to_i T_I u. Checked against C (jwI - J_FD)^-1 B_I at 7 frequencies:
+   rel. error <= 2e-7 at the three study points (results/s2_theory.json), and in the time
+   domain: an EI1000-shaped small pulse in solve_ivp matches T_E + 0.5 T_I to <= 0.5% rel. L2
+   (results/s2_impulse.json, relL2_toi05). Identifiability: the second channel shares the
+   denominator D, so L, m_F, m_M, w* are unchanged and Lemma 1 still applies to the T_E entry;
+   T_I adds kappa_I = gamma k B/b, i.e. one extra identifiable combination (B/A)(a/b).
+7.2 Null space behind Corollary 2 (central differences, h = 1e-5, order a,b,c1,c2,c3,c4,k;
+   any rotation within the 2-D space is equivalent):
+      balanced    n1 = (0, 0,  0.158,  0.239, -0.347, 0.893, 0)
+                  n2 = (0, 0,  0.613, -0.766,  0.128, 0.146, 0)
+      E-dominant  n1 = (0, 0,  0.043,  0.170, -0.450, 0.876, 0)
+                  n2 = (0, 0,  0.288, -0.940, -0.158, 0.086, 0)
+      I-dominant  n1 = (0, 0,  0.482,  0.539,  0.338, 0.602, 0)
+                  n2 = (0, 0, -0.621,  0.751, -0.215, -0.055, 0)
+   a, b, k have zero components; every c_i has a nonzero component in the null space at every
+   study point, so each c_i individually (not only combinations) is locally non-identifiable
+   from T.
+7.3 Rewording of F3. Read "m_M = 0 exactly on the union of fold and Hopf sets" as: m_M = 0
+   wherever D has a root on the imaginary axis; in particular m_M = 0 on the boundary of the
+   stable region. (Imaginary-axis crossings on already-unstable branches, e.g. a saddle that
+   gains a second unstable direction, also give m_M = 0 but are not stability boundaries.)
+   S2 found a concrete case: on 19 of the 56 located folds of the explainer map the colliding
+   pair is a saddle and an unstable node/focus; m_M -> 0 for that pair while no stable state
+   changes (results/s2_boundaries.json, n_fold_no_stable_state_lost).
+   Also observed in S2: the lower-p edge of the explainer's "bistable" region is NOT a fold
+   but a Hopf of the upper branch (the upper equilibrium exists before it becomes stable);
+   there m_F stays between 0.46 and 3.1 while m_M -> 0 (supports m_M as the primary margin).
+7.4 Remark 2 (no aliasing). Mapping the sampled (ZOH, 1 kHz) Markov parameters back to the
+   continuous T requires |Im lambda| < pi/dt_s = 3142 rad/s for all closed-loop poles; at the
+   study points |Im lambda| < 94 rad/s and all poles have |lambda| < 193 /s, so the matrix
+   logarithm of the sampled system is unique.
+7.5 Stability test used in code. code/margins.py declares an equilibrium stable by margins iff
+   m_F > 0 and the Nyquist count Z = -Delta arg_{w>=0}(1 - L(jw))/pi equals 0 (argument
+   principle; L has no RHP poles). It reports the signed modulus margin m_M_signed = +m_M if
+   Z = 0 else -m_M. The unsigned test "m_F > 0 and m_M > 0" is not a stability test (S2: it
+   disagrees with the eigenvalues at all 283 grid points where the active state is unstable).

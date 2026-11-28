@@ -1,0 +1,260 @@
+PROBLEM-DEFINITION REFLECTION LOG  (CDC margins paper)
+Running log. Reviewers and deciders APPEND dated blocks; never rewrite earlier blocks.
+Purpose (William, 2026-11-26): at every step ask whether, given what we now know, the problem
+could be defined better: (1) fit to physical brain constraints, (2) relevance to
+brain-critical issues (AD / PD early detection, excitability, treatment response),
+(3) a real extension of control theory for biological nonlinear systems, (4) practical and
+theoretical value.
+
+==============================================================================================
+[Retrospective on S1-S4(worker), main session, 2026-11-26]
+==============================================================================================
+
+WHAT THE EVIDENCE SAYS SO FAR
+  S1  Small-signal transfer T(s) = kappa N_a / (1 - L), L = lamE N_a^2 - lamI N_a N_b.
+      (kappa, a, b, lamE, lamI) are generically identifiable from T; so are m_F, m_M, w*.
+      m_M is unsigned: it is positive at unstable equilibria too, so stability needs
+      m_F > 0 plus a Nyquist count. Lead with m_M; m_F matters near the quiet/active jump.
+  S2  Numerics validated. BUT real TMS pulses (SP250-SP4000) drive the node far outside the
+      linear regime: response is 30-96% off T(s) at SP1000.
+  S3  Popov/circle certificates work and track m_M (Spearman 0.91), but the certified
+      region is local: certified pulse amplitude ~2-37 vs 1000 for SP1000 (33-500x
+      outside). The nonlinear guarantee is robustness to slope uncertainty, not a
+      certificate of the response to real pulses.
+  S4  With a rich protocol the margins are precise (CRB m_F 2.3% / 5.2%; coverage 28/32),
+      but NOT uniquely so: c3*c4 is as precise or better. Margins win clearly where raw
+      parameters collapse (E-dominant, single pulse). m_M is imprecise in relative terms
+      near the Hopf set. Laplace intervals have heavy tails (z sd 1.48). All of S4 assumes
+      the background drive p is KNOWN and A, B, v0, r, vmax fixed.
+
+ASSESSMENT
+  The headline "margins are identifiable, parameters are not" is weaker than planned:
+  under a rich protocol some raw combinations are just as precise. The paper needs a
+  sharper reason why margins are the right object. Three physical facts give it, and two
+  of them are cheap to test now.
+
+IDEAS (ranked)
+
+  A. UNKNOWN BRAIN STATE.  [adopt in this paper; cheap]
+     Statement: the stability margin of a cortical node is identifiable from evoked
+     responses WITHOUT knowing the brain's background drive (arousal / state), whereas
+     the synaptic parameters are not.
+     Evidence: L(s) depends only on (a, b, lamE, lamI); p enters only through the
+     operating-point slopes, which lamE, lamI already absorb. In reality p is never known
+     and varies across sessions; c's and p trade off. S4 fixed p, which hides this.
+     Practical: a session-to-session robust readout (state-invariant biomarker).
+     Theoretical: identifiable invariants of a Lur'e system under an unknown constant
+     input (operating point unknown) - the margin is a coordinate-free quantity.
+     Test: CRB with p free (8 parameters) at the three study points (added to S5).
+
+  B. LARGE-SIGNAL EXCITABILITY MARGIN, MATCHED TO HOW TMS IS USED.  [adopt as framing +
+     a numerical section; theory deferred]
+     Statement: what a strong TMS pulse probes is not the small-signal margin but the
+     node's distance to a regenerative (all-or-none) response: an excitability threshold,
+     the model analogue of the clinical motor threshold and recruitment curve.
+     Evidence: S2/S3 show real pulses are strongly nonlinear and far outside certified
+     regions. Clinically, TMS intensity is already titrated to motor threshold, and early
+     AD is associated with cortical hyperexcitability (lower thresholds) [verify refs].
+     Practical: uses the dose-response protocols clinicians already run.
+     Theoretical: a large-signal margin for Lur'e systems with bounded monotone
+     nonlinearities under impulsive inputs (threshold / separatrix distance; Sepulchre-
+     Franci mixed-feedback excitability) - not covered by circle/Popov theory, which is
+     local. Test: dose-response curves and threshold vs E/I shift (added to S7).
+
+  C. HUB VULNERABILITY UNDER NON-DIFFUSIVE COUPLING.  [adopt in S5b; cheap]
+     Statement: with physiological (positive, rate-based) coupling, highly connected
+     regions receive more excitatory drive and sit closer to instability; node margins
+     fall with in-degree / eigenvector centrality.
+     Evidence: under non-diffusive coupling the mean drive is g d_i S_bar (degree-
+     dependent); Laplacian coupling hides this by construction.
+     Practical: links directly to the hub-vulnerability literature in AD (hubs show
+     early amyloid and hyperactivity; de Haan et al. 2012 used a neural mass model for
+     "activity-dependent degeneration" of hubs) [verify refs]; suggests where to aim TMS.
+     Theoretical: margin distribution over a positive Lur'e network as a function of
+     Perron-Frobenius structure of g W.
+     Test: per-node margins vs degree in S5b.
+
+  D. MODEL-LIGHT MARGIN FROM THE EVOKED RESPONSE.  [defer to journal]
+     Statement: because T = kappa N_a S with S = 1/(1 - L), the peak sensitivity
+     1/m_M is visible in the shape of the evoked response; estimate it with structural
+     priors (positivity, monotone slope-bounded nonlinearities, PSP kernel shape) instead
+     of a full JR fit, so the readout survives model misspecification (brains are not JR).
+     Theoretical: robust / set-membership identification of ||S||_inf for Lur'e systems.
+
+  E. E/I HOMEOSTASIS AS SLOW INTEGRAL CONTROL OF THE MARGIN.  [defer; theory paper]
+     Statement: synaptic scaling keeps the margin near a set point on slow time scales;
+     early disease = weakened homeostatic regulation, visible first as larger margin
+     VARIABILITY across states/sessions, before the mean margin shifts.
+     Theoretical: singular perturbation of a Lur'e system with slow integral adaptation
+     of loop gains; links to critical-slowing-down early warnings.
+
+  F. HONEST INTERVALS FOR A SCALAR READOUT.  [adopt in S5; cheap]
+     Statement: a biomarker needs calibrated intervals; a scalar margin allows a
+     profile-likelihood interval (min loss subject to margin = mu), which should fix the
+     heavy Laplace tails seen in S4.
+     Test: profile intervals for m_F on the 4 missed teachers + 2 controls (added to S5).
+
+  Limits to state honestly
+   - PD: a single JR node's Hopf frequencies are 1.3-11.2 Hz; beta needs the
+     cortico-subcortical loop with delays. The CDC paper is mainly about cortical E/I
+     (AD-like hyperexcitability); PD belongs to the network / subcortical extension.
+   - Proposed headline change: margins are a parametrisation-free, state-robust,
+     clinically interpretable summary that degrades gracefully where parameters
+     collapse; not "the only identifiable quantity".
+
+==============================================================================================
+[S4 round-1 review, reviewer, 2026-11-26]  (details: steps/S4/round1_review.txt section 4)
+==============================================================================================
+NEW EVIDENCE
+  - Saturation reverses the naive map: on the active branch (p=150), m 1.0->1.4->1.87 gives
+    lamE 0.44->0.009->0.0 and m_M 0.094->0.324->0.645 (MORE locally stable). The m_M minimum
+    is on the I side (m~0.9, 0.037). Hyperexcitability shows as proximity of the LOW branch to
+    its fold (p=105, m=1.05: low-branch m_F = 0.31), not as small up-state margins.
+  - Settle-transient leakage: with a 1.5 s settle from zero, the near-Hopf balanced point still
+    rings (0.013 uV); with an 8 s settle the RICH CRB of m_M goes 14% -> 26%, c1 2.1% -> 6.9%,
+    m_F 2.3% -> 2.8% (m_F then the most precise quantity at the balanced point).
+  - Baseline-corrected noise is not iid: sandwich SE(m_F) is a median of 1.15x the naive SE.
+IDEAS (added; A-F not repeated)
+  G. Excitability = distance (in drive p) to the nearest fold/state switch, reported with the
+     local margin. [adopt in this paper; fix S5 interpretation of E-ward shifts]
+  H. Stationary-state identifiability; resting spectrum (peak sharpness ~ 1/m_M) + TMS evoked
+     response in one Fisher analysis. [stationarity fix now; estimator -> journal]
+  I. CRB under coloured / baseline-corrected EEG noise. [adopt as S5 sensitivity row]
+  J. Lemma: saturation (slope -> 0) makes upstream gains non-identifiable while slope-functionals
+     (margins) keep finite CRB; explains the E-dominant result. [adopt as a remark]
+
+==============================================================================================
+[S4 round 1 decider, 2026-11-26]
+==============================================================================================
+Endorsed from the reviewer block (G-J). A-F are not repeated here.
+  G  Fold distance (in drive p) next to the local margin: ENDORSE, adopt.
+     - Strongest reframing from S4.
+     - On the bounded-rate active branch, more E drive makes the node locally MORE stable
+       (lamE -> 0, m_M up). An AD-style "hyperexcitability = small margin" story is therefore
+       wrong unless the margin is measured on the low/rest branch or as distance to the fold.
+     - Use it to label S5's E-ward shifts correctly: report the fold distance per shift
+       (cheap, equilibrium code exists).
+     - S5's pass criteria are unchanged.
+  J  Saturation lemma (slope -> 0 removes the upstream gains, while slope functionals keep a
+     finite CRB): ENDORSE, adopt as a remark.
+     - It is the structural explanation of the one regime where margins clearly beat raw
+       parameters (E-dominant).
+     - It is the honest replacement for the blanket identifiability claim.
+  H  Stationarity: ENDORSE NOW, as a correctness fix. It is round-2 item P1, not a reframing.
+     Passive-spectrum + evoked Fisher fusion: defer to the journal version.
+  I  Coloured / baseline-corrected noise: ENDORSE in a minimal form, as round-2 item P4
+     (correct-likelihood or sandwich SEs). Real background-EEG colour: defer to the journal.
+
+New idea from this decision:
+  K  ACTUATABLE INFORMATION.  [adopt as an information-only row; cheap]
+     Statement:
+       Precision claims should be made only for protocols TMS can actually deliver:
+       impulsive, excitatory, safety-limited, with no selective I-channel drive.
+     Evidence:
+       - RICH includes EI1000, which routes 50% of the pulse into the I channel (to_i = 0.5).
+         That is a modelling assumption, not a TMS knob (see the S1 caveat).
+       - How much of RICH's 3-10x gain over SP1000 comes from EI1000 is unknown.
+     Practical value:
+       Tells a clinician which pulse sequences (single pulse, paired pulse, train, intensity
+       ladder) are needed for a usable margin readout.
+     Theoretical value:
+       Experiment design for a Lur'e system with an input constrained to a positive, impulsive,
+       single-channel set. This is an input-constrained optimal-design question, which existing
+       D-optimal design tools do not answer for impulsive positive inputs. Possibly worth a
+       journal section.
+     Cost: minutes (a CRB row without EI1000). It is round-2 item P7, optional.
+
+Note on relative vs absolute precision:
+  - Near Hopf, m_M -> 0, so a relative SE is the wrong yardstick (14-26% at the balanced point,
+    but the absolute SE is 0.013).
+  - The clinically meaningful question is detecting a change in m_M (S5). That calls for an
+    absolute or log-scale SE.
+  - This is a presentation point, not a criterion change. H1 is defined on m_F and stays.
+
+==============================================================================================
+[S4 round-2 review (round 2 on hold, not run), reviewer, 2026-11-26]  (details:
+ steps/S4/round2_review.txt sections 3 and 6)
+==============================================================================================
+NEW EVIDENCE (review_scratch/r2b_noEI.json, 8 s settle, RICH vs RICH without EI1000)
+  - H1 does not need EI1000: m_F 3.4% balanced, 5.7% I-dominant without it.
+  - At E-dominant, EI1000 carries almost all the information. Without it, m_F goes
+    3.8 -> 26% and m_M 4 -> 22%, while the raw gains reach 3400-6300%.
+  - So margins stay identifiable but not precise with excitatory-only TMS there.
+IDEAS (added; A-K not repeated)
+  L. Identifiability through the unsaturated channel: a positive single-channel impulsive
+     input identifies a margin only where the forced trajectory crosses unsaturated slopes.
+     Hyperexcitable (E-saturated) cortex needs an inhibition-recruiting protocol
+     (paired-pulse). [adopt as remark + mandatory P7 row; lemma -> journal]
+  M. Resolution as the number of distinguishable E/I stages along the disease path
+     (Fisher-Rao length / 2 SE), instead of relative CRB at points.
+     [adopt as S5 presentation; no criterion change]
+  N. Model error, not EEG noise, binds near Hopf; precision claims need a bias bound
+     (IQC-type set on PSP kernels). [defer to journal; reinforces D]
+
+==============================================================================================
+[S4 round 2 decider, 2026-11-26]  (decision: ESCALATE / hold for William's review)
+==============================================================================================
+Weighing reviewer ideas L-N (A-K not repeated):
+  L  ENDORSE, adopt as a remark plus the P7 row; the lemma goes to the journal version.
+     - It sharpens K (actuatable information) into a testable claim. The S4 data support it:
+       without EI1000, the balanced and I-dominant points are unchanged, while E-dominant
+       precision drops about 7x.
+     - It also fits J: saturation removes the gains, and a sign-constrained input then cannot
+       excite the remaining slope information.
+     - Consequence for the paper: the E-dominant (AD-relevant) claim becomes "identifiable, not
+       precise, with excitatory-only TMS; paired-pulse (SICI-like) protocols are the remedy".
+     - This does NOT mean S4 measures the wrong thing. H1 is defined at the balanced and
+       I-dominant points and holds without EI1000. So it is no reason to ITERATE by itself.
+  M  ENDORSE, as presentation in S5 only.
+     - It completes the round-1 relative-vs-absolute note: the absolute SE of m_M is 0.02-0.13
+       across a range of about 0.04-0.65, i.e. roughly 3-10 stages.
+     - Number of distinguishable stages is the clinically legible unit.
+     - It must not replace H1.
+  N  ENDORSE, deferred to the journal version. In this paper, add one sentence: near Hopf, a
+     model-error (integrator/kernel) term dominates the noise CRB (chi2 8-14 at the truth).
+
+New idea from this decision:
+  O  PROTOCOL-INDEXED MARGIN.  [adopt as wording; no new compute]
+     Statement:
+       Report each margin together with the input class that makes it observable,
+       "m_F is identifiable at precision p under input class U". This replaces a single,
+       protocol-free precision number.
+     Evidence:
+       S4 shows precision depends on the protocol in exactly the regime that matters.
+       E-dominant m_F is 3.8% (RICH with EI1000) vs 26% (excitatory only), while H1 points
+       are protocol-robust.
+     Practical value:
+       A clinician reads off which TMS session design is needed per suspected regime
+       (hyperexcitable -> paired-pulse).
+     Theoretical value:
+       It turns "margins are identifiable" into a pair (invariant, sufficient input class).
+       That is the natural statement for Lur'e systems with positive impulsive inputs, and it
+       ties L to S3's small-signal certificate region (both are input-amplitude-indexed).
+     Cost: wording only, plus the P7 row already planned.
+
+==============================================================================================
+[Synthesis during William's hold, synthesis agent, 2026-11-26]  (details:
+ problem_definition_v2.txt; nothing computed, A-O not repeated)
+==============================================================================================
+NEW OBSERVATIONS
+  - Leadfield invariance is unused: kappa (readout/leadfield gain x stimulus gain x A/a) does
+    not enter L(s), so m_F, m_M, w* are invariant to an unknown head model and coil coupling.
+    State it as a corollary of the S1 lemma.
+  - Tension between G and J (hypothesis, unchecked): near a saddle-node, dp_fold ~ m_F^2/(2q),
+    with the curvature q set by the global sigmoid (c's, vmax, r), not by the slopes. The
+    fold distance is then probably NOT in the small-signal identifiable set, and it may
+    inherit the gain non-identifiability that makes margins attractive. It needs a CRB row
+    before the paper relies on it.
+MERGED REFRAMINGS (ranked)
+  R1 Excitability as a distance-to-switch profile along three directions: loop gain (local
+     margin), tonic drive (dp_fold) and pulse amplitude (u_th); ask which parts are
+     identifiable.                                          [G + B; CDC: definition + info rows]
+  R2 Protocol-indexed, saturation-aware identifiability.      [J + K + L + O; CDC headline]
+     Realisable remedy to test: paired-pulse with two excitatory single-channel pulses.
+  R3 State- and gain-invariant readout at stationarity under coloured noise, with profile
+     intervals.                                             [A + H(min) + I + F + kappa; CDC]
+  R4 Resolution in disease-stage units, with model error in the budget.
+                                                           [M + N + D; CDC presentation only]
+NEW QUESTIONS FOR WILLIAM: Q5-Q10 in problem_definition_v2.txt section 4 (headline narrowing,
+  AD proxy and dp_fold reporting, dp_fold CRB row, paired-pulse row, page budget for S5b,
+  verify refs). No threshold changed.

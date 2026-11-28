@@ -1233,3 +1233,7 @@ AUDIT 2026-11-27: SELF-TERM HOLD ARTIFACT (see reports/DECISIONS.md)
   core/simulator.py; N2.6b teacher stability screen; N2.6c four-arm rerun
   (Laplacian fixed / non-diffusive plain, drawn g / non-diffusive centred
   / mismatched), 8 teachers x 8-10 restarts; N2.6d coupling decision.
+
+  CONTROL TOOLS (2026-11-27): docs/control_tools_plan.txt. Use T1 (simcheck) after the
+  diffsim fix, T2 (screen) for N2.6b, T5 (titrate) instead of --amp-scale-by-k, and A/B
+  test T4 (init) against random restarts in N2.6c.

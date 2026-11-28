@@ -1143,3 +1143,46 @@ screen teachers (exact equilibria + delayed linearisation) and redraw unstable o
 the comparison as FOUR arms on the same 8 teachers with 8-10 restarts: Laplacian (fixed),
 non-diffusive plain with drawn g, non-diffusive centred, mismatched; (4) only then decide the
 coupling. Nothing in core/ was changed by this audit.
+
+## 2026-11-27 - CDC margins paper archived (William)
+
+William stopped the CDC paper workflow: too narrow for current needs. Main focus stays the
+teacher-student system-identification study (cortex / sub-cortex); control work continues as
+tools for it. Status, results and a ranked list of the problems it generated (value for the
+teacher-student study) are in paper/cdc_margins/ARCHIVE_status_and_problems.txt. The S4
+round-2 questions (Q1-Q10) are moot unless the paper is restarted.
+
+## 2026-11-27 - Control tools for the teacher-student study (replacing the CDC paper track)
+
+Implemented syn_brain/control_tools/ + scripts/run_control_tools.py + tests/test_control_tools.py;
+plan in docs/control_tools_plan.txt. Tools: T1 simulator check vs neurofe semantics (regression
+test fails until diffsim's self-term fix), T2 teacher screen (delay-independent small-gain
+certificate + clip-off simulation, rejected teachers re-run at 0.01 ms), T3 identifiable
+coordinates, T4 system-ID-centred screened restart starts, T5 D-optimal design + observable
+amplitude titration, T6 single-node CRB with tonic drive free, T7 closed-loop identifiability.
+recover_clean.py gained --amp-scale and --init-json (default behaviour unchanged).
+New local findings while building T2: with neurofe's semantics and the clip off, teacher 4 grows
+slowly at 108 Hz under the 0.1 ms Euler step but is stable at 0.01 ms (an Euler-step artifact
+neurofe's own step shares); teacher 3 is unstable at both (genuine). The Laplacian teachers are
+not certified by the small-gain test (index 1.6-2.9 at 55-110 Hz); the centred rate coupling at
+g = 100 is (0.2-0.6). T4 is a hypothesis to A/B test against random restarts.
+
+## 2026-11-27 - Public fMRI for validating the sub-cortex (LCF / CRRP) re-development
+
+LCF and CRRP (literature/) validate on HCP S1200 (4 x 1200 TRs, TR 0.72 s, Seitzman sub-cortical
+parcels). HCP needs a ConnectomeDB account and data-use terms, so we use open ABIDE-preprocessed
+(C-PAC, band-pass, no GSR) typical controls from the longest-run sites: UM_1 (~300 vols, TR 2 s),
+USM (~240), PITT (~196, TR 1.5 s). subcortex/real_fmri.py now also extracts the 61 non-cortical
+Seitzman ROIs (THA 12, BG 16, CB 27, hippocampus 4, amygdala 2; 4 mm spheres, the CRRP routes)
+and 14 Harvard-Oxford nuclei, cached per subject (results/subcortex/real/subjects/). Caveat fixed
+in advance: ABIDE runs are ~10-20x shorter than HCP, so split-half FC reliability is the ceiling
+every E7 score must be read against; a negative E7 result is weaker evidence than an HCP one.
+Also fixed: study.py defined E7 after the __main__ guard, so `study E7` raised KeyError.
+
+## 2026-11-28 - Raw ABIDE volumes deleted; parcellated series committed; E1/E3 deferred
+
+William asked to free the laptop: the 15 GB of raw ABIDE volumes were deleted and the E1/E3
+run was stopped (no results). Exception to the results/ ignore rule: the 29 MB parcellated
+file results/subcortex/real/abide_schaefer200.npz is force-added to git, because regenerating
+it means re-downloading 15 GB. E7 results (102 controls) and next steps are in
+docs/subcortex_status.txt. E1/E3 to be run on a server.

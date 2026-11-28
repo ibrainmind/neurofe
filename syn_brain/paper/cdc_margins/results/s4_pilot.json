@@ -1,0 +1,17 @@
+{
+ "s_per_iter_1teacher": 6.2214094797770185,
+ "polish_s_1teacher": 99.60247683525085,
+ "est_fit_min_per_group": 35.77310450871785,
+ "note": "Adam cost per iteration is overhead-bound (time almost flat in batch size: 15 vs 180 models measured 7.1 vs 7.9 s/it single-threaded before the pilot); 4 groups run in parallel.",
+ "est_total_wall_min": 45.75322835048039,
+ "meta": {
+  "date": "2026-11-26 17:27",
+  "sigma_uV": 0.42,
+  "hashes": {
+   "experiments/s4_precision.py": "d57ffdd5edb431f6",
+   "code/sim.py": "49954ffd8650b868",
+   "code/margins.py": "c88b1b20f269c0ae"
+  },
+  "node_py": "c54f6f9c0c07dd59"
+ }
+}

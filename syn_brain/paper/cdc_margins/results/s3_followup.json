@@ -1,0 +1,55 @@
+{
+ "T_follow": 30.0,
+ "runs": [
+  {
+   "m": 0.9125147547604938,
+   "p": 97.5,
+   "eq_index": 2,
+   "label": "bnd",
+   "m_M": 0.010898578130095057,
+   "lead_rate": 0.17684009364835118,
+   "cond_P": 558988094.7674028,
+   "V3_over_V0": 0.25310055418208977,
+   "norm3_over_norm0": 1.5779943165558488,
+   "max_transient_norm_ratio": 2.671478799659286,
+   "V_T_over_V0": 1.805219721094101e-05,
+   "norm_T_over_norm0": 0.01290066232215967,
+   "V_monotone": true,
+   "left_box": false,
+   "verdict": "converged"
+  },
+  {
+   "m": 0.9125147547604938,
+   "p": 97.5,
+   "eq_index": 2,
+   "label": "bnd",
+   "m_M": 0.010898578130095057,
+   "lead_rate": 0.17684009364835118,
+   "cond_P": 558988094.7674028,
+   "V3_over_V0": 0.1815517836368227,
+   "norm3_over_norm0": 1.0708868087785726,
+   "max_transient_norm_ratio": 2.0896115630346954,
+   "V_T_over_V0": 1.2952702216806515e-05,
+   "norm_T_over_norm0": 0.010232142116292219,
+   "V_monotone": true,
+   "left_box": false,
+   "verdict": "converged"
+  }
+ ],
+ "n_diverged": 0,
+ "n_oscillating": 0,
+ "n_converged": 2,
+ "n_undecided": 0,
+ "_meta": {
+  "git": "402e6844d90e4ddefc97e22f1782e6b8224f9e5d",
+  "time": "2026-11-26 15:24:04",
+  "script": "s3_certificate.py",
+  "sha256_16": {
+   "certificate_py": "9eeb3cca82323f5c",
+   "margins_py": "c88b1b20f269c0ae",
+   "s3_certificate_py": "2a19f9bf6d4bdb24"
+  },
+  "cvxpy": "1.7.5",
+  "solver": "CLARABEL"
+ }
+}

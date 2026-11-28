@@ -1,0 +1,108 @@
+CONTROL TOOLS FOR THE TEACHER-STUDENT NETWORK STUDY
+(2026-11-27; replaces the archived CDC margins paper as the home of the control work)
+
+WHY
+  The control perspective is most useful as TOOLS that remove the study's known bottlenecks,
+  not as a separate paper. The bottlenecks, from reports/DECISIONS.md:
+    B1 single fits miss answers the data contain (restart losses spread 1-6 orders of magnitude);
+    B2 invalid teachers and simulator artifacts (the diffsim self-term hold; teacher 3 genuinely
+       unstable; teacher 4 unstable only under the 0.1 ms Euler step);
+    B3 stimulation amplitude calibrated with the TRUE gain k (not available on real data);
+    B4 the coupling form (Laplacian vs rate) changes the E/I estimates;
+    B5 sloppy / symmetric parameter directions (c1 vs c2, A, B, vmax);
+    B6 for sub-cortex: an observer / controller split that static FC cannot identify.
+  Background: paper/control_formulation.txt; reports/closed_loop_framework.pdf;
+  paper/cdc_margins/ARCHIVE_status_and_problems.txt (problem list P1-P13 and their value).
+
+WHAT IS IMPLEMENTED (syn_brain/control_tools/, runner scripts/run_control_tools.py)
+  T1 simcheck        [B2]  core/diffsim vs a reference with neurofe's semantics (self term every
+                           sub-step). PASS needed before any network result is quoted.
+                           tests/test_control_tools.py::test_diffsim_matches_neurofe_selfterm is
+                           the regression test (fails until the diffsim fix is in).
+  T2 screen          [B2]  per teacher: (a) delay-independent small-gain certificate (sufficient:
+                           node Jacobians Hurwitz and sup_w rho(|G(jw)| g W phi') < 1); (b) 3 s
+                           pulse run with the clip off, stable if late rms < 10% of early;
+                           (c) rejected teachers re-run at dt = 0.01 ms and labelled
+                           "euler_step" or "genuine". core/stability.py's delay-free mode test is
+                           the complementary necessary condition.
+  T3 invariants      [B5]  truth and fitted networks reported in identifiable coordinates: a, b,
+                           mu, g, node loop gains lamE, lamI (and the Laplacian self loop lamS).
+  T4 init            [B1]  structured fit of the JR node transfer T(s) to evoked responses
+                           (kappa, a, b, lamE, lamI), mapped to c's (nominal ratios kept) as a
+                           centre; forward screening of N candidates around it; top K saved as
+                           restart starts. recover_clean.py --init-json F --init-seed i.
+  T5 design/titrate  [B3]  greedy D-optimal choice of conditions (sites x amplitudes) vs the gate
+                           design; observable amplitude titration to a target evoked peak
+                           (motor-threshold analogue). recover_clean.py --amp-scale X.
+  T6 crb-free-p      [B4]  single node: CRBs with the tonic drive p known vs free, for SP1000,
+                           RICH and excitatory-only RICH (EI1000 removed: TMS cannot target
+                           inhibitory cells). Tests whether loop gains survive an unknown drive;
+                           the rate coupling's mean drive acts like p.
+  T7 closedloop-demo [B6]  Fisher rank of a cortex <-> sub-cortex loop for chosen injection
+                           points. Result: with TMS only, the two loop gains are identifiable only
+                           as a product (rank 4 of 5); adding a sub-cortical input (DBS) gives full
+                           rank. Use closed_loop.fisher_rank on the real sub-cortical model before
+                           fitting it.
+
+ORDER ON THE REMOTE SERVER (after `git pull`)
+  0. Fix core/diffsim.py: compute dg @ E inside the sub-step loop (keep the delayed neighbour
+     sum held per ms). Then:
+       PYTHONPATH=. .venv/bin/python -m pytest syn_brain/tests/test_control_tools.py -q
+       PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.run_control_tools simcheck      (PASS)
+  1. Screen teachers for each arm (writes accepted seeds):
+       ... run_control_tools screen --coupling laplacian --n 8
+       ... run_control_tools screen --coupling non_diffusive --g-scale 0.1 --n 8
+       ... run_control_tools screen --coupling non_diffusive_centred --g-scale 1.0 --n 8
+     (non_diffusive_centred is implemented in control_tools/refsim.py only; adding it to
+     core/diffsim.py as a coupling_mode is needed before it can be FITTED.)
+  2. Observable calibration: ... run_control_tools titrate --teachers <accepted seeds>
+     then pass --amp-scale <amp_scale_clamped> to recover_clean.py instead of --amp-scale-by-k.
+  3. Four-arm rerun (N2.6c) on the accepted teachers, 8-10 restarts each.
+  4. A/B test of T4 on the same teachers: K = 3 screened starts from `init` vs 8-10 random
+     restarts. Success = same median error (a, k, c3*c4, mu, c1*c2, g) with fewer restarts or
+     less wall clock.
+       ... run_control_tools init --teacher T --n-candidates 32 --keep 8 [--amp-scale X]
+       recover_clean.py ... --init-json syn_brain/results/control_tools/init_tT_laplacian.json --init-seed i
+  5. Report every fit through `invariants`, and run `crb-free-p` once (cheap; single node).
+  6. design: run for 2-3 teachers per coupling to see whether 12 greedy conditions beat the
+     gate's 4 sites x 3 amplitudes (log det, per-parameter CRB).
+
+COMPUTE (rough, 1 thread)
+  simcheck ~1 min; screen ~25 s per teacher (+2-3 min when re-checked at 0.01 ms);
+  titrate ~1 min per teacher; init ~5-10 min per teacher (32 candidates x training protocol);
+  design ~10 min per teacher (40 candidate conditions); crb-free-p ~3-5 min; demo seconds.
+
+WHAT WE ALREADY KNOW FROM LOCAL CHECKS (2026-11-27)
+  - The reference simulator reproduces core/diffsim exactly (difference 0.0) under the held
+    semantics, and diffsim currently reports "held (pre-fix)".
+  - Laplacian, neurofe semantics, clip off, 3 s: teacher 3 unstable at ~50 Hz also at 0.01 ms
+    (genuine); teacher 4 grows slowly at 108 Hz at 0.1 ms but is stable at 0.01 ms (Euler-step
+    artifact that neurofe's own 0.1 ms step shares).
+  - The small-gain certificate does not certify Laplacian teachers (index 1.6-2.9, peaking at
+    55-110 Hz, where the self term creates a resonance); it certifies the centred rate coupling
+    at g = 100 for teachers 0, 3, 4 (index 0.2-0.6). Sufficient-only: "not certified" is not
+    "unstable"; the simulation screen decides.
+  - Closed-loop demo: TMS-only rank 4/5 (null direction g_ct - g_tc in log space), +DBS 5/5.
+
+SMOKE RESULTS (local, 2026-11-27; small settings, results/control_tools/*_smoke.json)
+  - crb-free-p (single node, sigma 0.42 uV): freeing the tonic drive p inflates the SE of the
+    loop gains and fold margin by only 1.0-2.1x (RICH, all three states), but c3*c4 by 11-17x
+    and, with excitatory-only stimulation in the E-dominant state, c1*c2 by 147x. Loop gains
+    survive an unknown brain state; raw synaptic products do not. This favours reporting (and
+    perhaps fitting) loop gains, and suggests why the rate coupling (whose mean drive acts like
+    p) hurt c1*c2 in the N2.5 runs.
+  - titrate: works; teacher 4 titrated scale 1.18 vs true-k oracle 1.10; teacher 0 would be
+    turned down to 0.72 (clamped to 1.0 as in the gate).
+  - init: the single-node T(s) fit does NOT describe the 10-node quiet-state EEG channel well
+    (r^2 < 0.2; first run drifted to unphysical a before bounds were added), so the centre fell
+    back to nominal and screened starts were not closer to the truth than nominal (log-rms 0.33
+    vs 0.31). As built, T4 is unlikely to help at the network's quiet state; candidates: fit per
+    node source (needs the leadfield inverse) or use the screening part only. Test before use.
+  - design: runs (4 conditions chosen for teacher 0, single-site 1000 amplitudes favoured).
+
+OPEN ITEMS
+  - Add "non_diffusive_centred" to core/diffsim.py (fit-ready) using refsim's definition.
+  - Semi-implicit or smaller-step integration for students if Euler-step instabilities show up
+    in more teachers (teacher 4).
+  - Network p-free check needs a tonic input in diffsim (not present).
+  - T4 is a hypothesis: if screened starts do not beat random restarts, drop it.
