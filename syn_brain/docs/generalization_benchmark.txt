@@ -1,0 +1,139 @@
+GENERALIZATION BENCHMARK: WHICH PIPELINE PREDICTS HELD-OUT DATA BEST?
+======================================================================
+
+Date    : 2026-11-28
+Status  : DESIGN, for William's approval. Nothing run yet.
+Why     : the goal is clinical prediction, not publication. That changes the objective from
+          "are the parameters recoverable" to "does the fitted model predict data it has not
+          seen", and the two can disagree -- a sloppy model predicts fine while its parameters
+          are meaningless, which is exactly what this study has been documenting.
+Trigger : the late-window information result (scripts/late_window_information.py) showed the
+          cost function, not the data, is the binding constraint. That is a pipeline choice,
+          and pipeline choices are what this benchmark races.
+
+
+0. THE FINDING THAT MOTIVATES THIS
+-----------------------------------
+
+10 nodes, 8 sites x 3 amplitudes, nominal teacher:
+
+  CRB by window        c1      c2      c3      c4      b
+    whole (100-400)   6.9%    7.7%    1.2%    2.9%   0.62%
+    early (100-170)    43%     24%     30%     59%     12%
+    late  (170-400)   7.4%    8.9%    1.3%    3.3%   0.69%
+
+  The late window carries nearly ALL the loop-gain information; the early window alone is
+  6-20x worse. Yet in a plain MSE loss the early window takes 92.9% of the squared-error
+  budget and the late window 7.1% (43x less per sample, despite 3.3x more samples).
+
+  Best-possible late-window prediction (CRB propagated through the late Jacobian):
+    fit whole window -> 0.70%     observed in trained models: 5-30%
+    fit early only   -> 10.98%    observed in trained models: 46-91%
+
+  So most of the reported generalization failure is ESTIMATION, not missing information, and
+  the single most suspicious component is the loss weighting. That is a testable pipeline
+  choice, so test it -- do not reason about it.
+
+
+1. CHOOSE THE OBJECTIVE FIRST (needs William's decision)
+---------------------------------------------------------
+
+"Generalizes best" is not one question. Four hold-outs, which may rank pipelines differently:
+
+  H1  TEMPORAL   fit an early window, predict the later response.
+                 Clinically: weakest. Mostly a mechanism question.
+  H2  INTENSITY  fit some stimulation amplitudes, predict an unseen one.
+                 Clinically: dose selection.
+  H3  SITE       fit some stimulation sites, predict an unstimulated one.
+                 Clinically: STRONGEST -- "where should I stimulate this patient, and what
+                 will happen" is the actual treatment-planning question, and it is the one
+                 the published pipeline failed on real data (r = 0.08-0.18).
+  H4  SUBJECT    fit a population, predict a new subject.
+                 Clinically important but needs a population model; out of scope for round 1.
+
+  RECOMMENDATION: make H3 the primary metric and report H1/H2 alongside. H3 is the clinical
+  question, it is where the published method demonstrably fails on real data, and we already
+  have the machinery (train on 4 of 8 sites, predict the other 4).
+
+2. METRIC
+----------
+
+  Primary   : relative RMSE on the held-out condition, whole window.
+  Secondary : the same split by window (early / late) -- they behave differently and a
+              pipeline that fixes the late window is the interesting one.
+  Also      : Pearson, ONLY alongside RMSE. The single-node work found median Pearson stays
+              0.81-0.94 while late-window amplitude is badly wrong; Pearson alone overstates
+              the fit and is what the published work mostly reports.
+  Reported as a median across subjects plus the per-subject spread, never the median alone --
+  every gate in this study so far has had medians pass while a third of subjects failed.
+
+3. WHAT TO RACE (descending expected impact)
+---------------------------------------------
+
+  A. LOSS WEIGHTING  <-- test first, cheapest and most likely to matter
+       A1 plain MSE (current)
+       A2 per-window normalised (early and late contribute equally)
+       A3 noise-whitened (divide by sigma; with homoscedastic noise ~ A1, but the right
+          default once real noise is non-stationary)
+       A4 log-amplitude or per-sample relative error
+  B. MODEL SELECTION
+       B1 lowest TRAINING loss (current)
+       B2 lowest VALIDATION loss on a held-out slice
+       B3 ensemble AVERAGE of the restarts' predictions, not a single pick
+     B2/B3 were previously rejected as "cheating" because we were measuring parameter
+     recovery. For a predictor they are correct standard practice, and nearly free.
+  C. COUPLING FORM
+       C1 neurofe as-shipped Laplacian   C2 Momi 2023 sigmoid-wrapped   C3 centred rate
+     Demoted deliberately: coupling mattered because a wrong form gives wrong E/I estimates.
+     If parameters are nuisance, coupling matters only through held-out error.
+  D. ESTIMATION EFFORT
+       restarts 1 / 8 / 20  (now affordable: batching gives ~5.6x throughput)
+  E. REGULARISATION
+       none / shrinkage toward population-nominal
+
+  Round 1 races A x B (12 cells) at fixed C1 and 8 restarts. If A or B dominates, the
+  coupling comparison is run only at the winning setting -- avoids a full grid.
+
+4. BASELINES THAT MUST BE IN THE TABLE
+---------------------------------------
+
+  Without these the benchmark cannot be interpreted:
+    * UNTRAINED nominal model. If fitting does not beat it, fitting is not buying anything.
+      (In the first network gate, start held-out RMSE was 0.38-1.02 vs fitted ~0.10-0.18, so
+      fitting does help -- but this must be re-checked per configuration.)
+    * A NON-MECHANISTIC predictor: for H3, predict a held-out site by distance-weighted
+      interpolation from the trained sites' responses. If the JR model does not beat that,
+      the biophysics is buying nothing for this purpose.
+    * The JR model's justification is EXTRAPOLATION -- predicting conditions no interpolation
+      could reach. That is the comparison that decides whether to use it clinically.
+
+5. PROTOCOL
+------------
+
+  * Same 8 teachers, same splits, same compute budget per cell; everything seeded.
+  * Metric and splits fixed BEFORE running (standing rule: never move a threshold after
+    seeing results).
+  * One script, one row per configuration, written to results/benchmark/.
+  * Report the spread, not just the median.
+
+6. THE LIMIT OF THE SYNTHETIC BENCHMARK -- read before over-investing
+----------------------------------------------------------------------
+
+  In a matched teacher-student setup the model form is EXACTLY right by construction, so
+  held-out error measures optimisation quality and nothing else. That makes this benchmark a
+  good instrument for choosing a loss, a selection rule and a restart budget -- and a poor
+  one for judging whether the JR model is adequate for real brains, which is the clinically
+  decisive question.
+
+  So: use the synthetic benchmark to fix the pipeline (rounds A, B, D), then move to real
+  data. Under the clinical goal, the real-data hold-out (draft section 2.9, Ye's analyses)
+  stops being a late section of a paper and becomes the main event. The synthetic work's
+  remaining job is to make sure that when real data fails, we can tell WHY.
+
+7. FIRST CONCRETE STEP (cheap, decisive)
+-----------------------------------------
+
+  Re-fit the existing 8 teachers with A1 vs A2 only (plain vs per-window-normalised loss),
+  8 restarts, H3 split, and compare held-out error overall and by window. One batched run,
+  ~2 h with the new batching. If A2 collapses the late-window error toward the 0.70% bound,
+  the cost function was the dominant problem and everything downstream changes.

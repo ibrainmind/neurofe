@@ -1365,3 +1365,54 @@ observed floor, and ~11 orders tighter than the self-term-hold bug that file exi
 Expected effect: the ~10.5 h arm becomes ~2 h. More importantly, restart count stops being a
 budget decision -- the 2026-11-27 centred arm showed 8 restarts may still be too few (one teacher's
 best restart was 120x better than its own median), and 20 restarts was previously unaffordable.
+
+## 2026-11-28 - The late-window generalization failure is mostly the COST FUNCTION, not missing information
+
+William's goal is clinical prediction, not publication, and a reviewer suggested the hold-out
+failures might be an artifact of a cost function that cannot optimise the later response. Tested
+it from the saved Jacobians -- no new simulation (`scripts/late_window_information.py`).
+
+**The late window carries nearly all the loop-gain information, and the loss almost ignores it.**
+CRB by window (10 nodes, 8 sites x 3 amplitudes, nominal teacher; the whole-window row reproduces
+`identifiability.py`'s own output exactly, so the pipeline is self-consistent):
+
+```
+window              a       b       g      c1      c2      c3      c4      mu       k
+whole (100-400)  0.09%   0.62%   1.3%    6.9%    7.7%    1.2%    2.9%   0.11%   0.09%
+early (100-170)  0.15%    12%    4.7%     43%     24%     30%     59%   0.45%   0.09%
+late  (170-400)  0.41%   0.69%   1.4%    7.4%    8.9%    1.3%    3.3%   0.12%   0.91%
+```
+
+The late window alone is nearly as informative as the whole recording for c1-c4; the early window
+alone is 6-20x worse. But in a plain MSE loss the early window takes **92.9%** of the squared-error
+budget and the late window **7.1%** -- 43x less per sample despite 3.3x more samples. **The loss is
+dominated by the window carrying the least information and nearly ignores the one carrying the
+most.**
+
+**Analytic hold-out** (CRB propagated through the late-window Jacobian = the best any unbiased
+estimator could do): fitting the whole window supports **0.70%** late-window prediction error
+against 5-30% observed in trained models; fitting the early window only supports **10.98%** against
+46-91% observed. So the generalization failure is substantially ESTIMATION, not information, and
+the loss weighting is the prime suspect. The reviewer's hypothesis is supported.
+
+Two honest caveats. The 5-30%/46-91% figures come from the single-node study while this analysis is
+the 10-node network, so the comparison is indicative, not exact; the single-node version should be
+done through its own pipeline. I attempted a quick single-node check by hand-loading
+`results/single_node_tms/jacobian.npz` and got CRBs ~1000x smaller than the draft's vetted numbers
+-- almost certainly a readout-gain/units error on my part -- so those numbers are NOT reported.
+
+**Consequences, given the clinical goal.** Identifiability largely stops being the right tool:
+sloppiness is fatal for interpretation and often harmless for prediction. Selection on validation
+data and ensemble averaging, both previously rejected as "cheating" when measuring parameter
+recovery, become correct standard practice for a predictor. Coupling form drops in priority,
+because its importance rested on wrong-form-implies-wrong-E/I, which only matters if parameters are
+interpreted.
+
+**Decision: draft a generalization benchmark rather than continue the coupling comparison.** Design
+in `docs/generalization_benchmark.txt`, pending William's approval of the objective. Recommends
+held-out SITE as the primary metric (the clinical question, and where the published method fails on
+real data at r = 0.08-0.18); races loss weighting x selection rule first, demotes coupling, and
+requires an untrained baseline and a non-mechanistic interpolation baseline so the table is
+interpretable at all. Also records the benchmark's own limit: in a matched teacher-student setup
+the model form is right by construction, so this measures optimisation quality, and the decisive
+clinical test is real data -- which this goal promotes from a late paper section to the main event.
