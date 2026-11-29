@@ -1416,3 +1416,48 @@ requires an untrained baseline and a non-mechanistic interpolation baseline so t
 interpretable at all. Also records the benchmark's own limit: in a matched teacher-student setup
 the model form is right by construction, so this measures optimisation quality, and the decisive
 clinical test is real data -- which this goal promotes from a late paper section to the main event.
+
+## 2026-11-29 - Benchmark round 1: the cost-function hypothesis is disconfirmed because the failure it explains no longer exists
+
+Raced plain MSE against a per-window-normalised loss: 8 teachers, Laplacian at each teacher's own
+drawn g, corrected simulator, 4 sites x 3 amplitudes training, held-out = the 4 never-stimulated
+sites, 4 restarts, best-of-4 by training loss. Full table in `docs/generalization_benchmark.txt`.
+
+**Plain MSE already reaches the information floor.** Median held-out error 0.11% [0.08-5.46] and
+median held-out LATE-window error 0.40% [0.25-10.0], against the analytic best-possible 0.70%.
+There is nothing for a better loss to recover, and per_window is about **2x WORSE** on every
+metric (held-out 0.23%, late 0.76%) -- up-weighting the low-amplitude late window costs fit on the
+window carrying the signal and buys no information.
+
+**So the hypothesis is disconfirmed here, though the mechanism was real and worth testing.** The
+43x per-sample weighting against the late window is genuine; it simply is not binding in a
+configuration that has no late-window failure. **Scope limit, stated plainly: the 5-30% and 46-91%
+figures that motivated the hypothesis come from the SINGLE-NODE study and from network runs made
+BEFORE the simulator fix. This round tested the corrected 10-node network, so the hypothesis
+remains UNTESTED where the original observation lives.**
+
+**The network generalization failure was mostly the simulator bug.** The same 8 teachers and split
+under the pre-fix simulator gave train/held-out 0.133/0.102; corrected, 0.0011/0.0011 -- ~100x
+better. That run also used `--amp-scale-by-k` and 8 restarts, so the fix is the leading but not
+sole explanation; still, the self-term hold was making the optimisation far harder, not merely
+biasing g. This is a strong retrospective validation of the 2026-11-27 audit.
+
+**Prediction and parameters have fully separated** -- the cleanest demonstration in the study, now
+at network scale with a correct simulator. Teacher 4: held-out 0.12% with c1*c2 off +29.3%.
+Teacher 5: 0.08% with c1*c2 +21.6%. Teacher 7: 0.73% with c1*c2 -29.6% and c3*c4 +24.6%. Median
+|c1*c2| error 10.4% against median held-out error 0.11%. **For the clinical goal this is good
+news: the non-identifiability that destroys mechanistic interpretation costs almost nothing in
+prediction.** For reading fitted loop gains as biology it is the opposite.
+
+Two further results that save compute: **selection rule has no headroom** (lowest-training-loss and
+the unachievable lowest-held-out oracle give nearly identical numbers), and **spread still matters**
+(2 of 8 teachers fail -- t3 held-out 5.5% with g -28%, t2 1.8% with g -17% -- behind a 0.11%
+median).
+
+**Decision: cancel the remaining benchmark axes (selection, restarts, coupling-by-prediction).**
+The benchmark has saturated: when the matched model predicts held-out sites to 0.1%, pipeline
+comparisons measure noise against a ceiling. It did its job -- it showed the pipeline is not the
+problem. The only informative directions left are those where the model is NOT exactly right:
+misspecification (teacher != student) and real data. Under the clinical goal that makes the
+real-data hold-out the main event, and this result strengthens it, because synthetic matched
+conditions can no longer distinguish a good pipeline from a bad one.

@@ -2,7 +2,8 @@ GENERALIZATION BENCHMARK: WHICH PIPELINE PREDICTS HELD-OUT DATA BEST?
 ======================================================================
 
 Date    : 2026-11-28
-Status  : DESIGN, for William's approval. Nothing run yet.
+Status  : round 1 RUN, 2026-11-29 -- see the result section at the end. Rounds B-E cancelled;
+          the benchmark saturated (matched model predicts held-out sites to 0.1%).
 Why     : the goal is clinical prediction, not publication. That changes the objective from
           "are the parameters recoverable" to "does the fitted model predict data it has not
           seen", and the two can disagree -- a sloppy model predicts fine while its parameters
@@ -137,3 +138,85 @@ Trigger : the late-window information result (scripts/late_window_information.py
   8 restarts, H3 split, and compare held-out error overall and by window. One batched run,
   ~2 h with the new batching. If A2 collapses the late-window error toward the 0.70% bound,
   the cost function was the dominant problem and everything downstream changes.
+
+
+======================================================================
+ROUND 1 RESULT 2026-11-29: the premise collapsed -- there is no
+late-window failure left to fix once the simulator is correct
+======================================================================
+  8 teachers, Laplacian coupling at each teacher's own drawn g, corrected
+  simulator, 4 sites x 3 amplitudes training, 4 restarts, 300 iterations,
+  best-of-4 by TRAINING loss. Held-out = the 4 never-stimulated sites.
+
+  metric                  plain MSE                per_window        ratio
+  train                0.11% [0.09-5.24]      0.23% [0.05-6.36]      2.07x
+  train_late           0.41% [0.23-9.63]      0.72% [0.12-11.4]      1.76x
+  heldout_site         0.11% [0.08-5.46]      0.23% [0.05-5.79]      2.06x
+  heldout_site_late    0.40% [0.25-10.0]      0.76% [0.12-10.0]      1.89x
+  heldout_amp500       0.23% [0.08-14.8]      0.44% [0.05-16.5]      1.94x
+  heldout_amp2000      0.10% [0.06-4.27]      0.21% [0.05-4.20]      1.99x
+  (median [min-max] over the 8 teachers)
+
+  1. PLAIN MSE ALREADY REACHES THE INFORMATION FLOOR. Median late-window
+     held-out error is 0.40% against the analytic best-possible 0.70%
+     (section 0). There is nothing left for a better loss to recover, so
+     the re-weighting cannot help -- and it does not: per_window is ~2x
+     WORSE on every metric, because up-weighting the low-amplitude late
+     window pulls effort away from the window that carries most of the
+     signal, with no information gain to show for it.
+
+  2. SO THE REVIEWER'S HYPOTHESIS IS DISCONFIRMED HERE, THOUGH THE
+     MECHANISM WAS REAL. The 43x per-sample weighting against the late
+     window is genuine and was worth testing. It is simply not the binding
+     constraint in this configuration, because the configuration has no
+     late-window failure. IMPORTANT SCOPE LIMIT: the 5-30% and 46-91%
+     figures that motivated the hypothesis come from the SINGLE-NODE study
+     and from network runs made BEFORE the simulator fix. This round tested
+     the corrected 10-node network. The hypothesis remains UNTESTED at
+     single-node scale, which is where the original observation lives.
+
+  3. THE GENERALIZATION FAILURE AT NETWORK SCALE WAS MOSTLY THE SIMULATOR
+     BUG. The same 8 teachers, same split, under the pre-fix simulator
+     (N2.6 "CLAMPED AMPLITUDE RERUN") gave train/held-out 0.133 / 0.102.
+     Corrected, they give 0.0011 / 0.0011 -- about 100x better. Other
+     differences exist (that run used --amp-scale-by-k, and 8 restarts
+     rather than 4), so the simulator fix is the leading but not the sole
+     explanation; still, the self-term hold was evidently making the
+     optimisation far harder, not just biasing g.
+
+  4. PREDICTION AND PARAMETERS HAVE FULLY SEPARATED -- the cleanest
+     demonstration in the study so far, now at network scale with a
+     correct simulator:
+        teacher 4: held-out 0.12%, late 0.34%   but c1*c2 off by +29.3%
+        teacher 5: held-out 0.08%, late 0.44%   but c1*c2 off by +21.6%
+        teacher 7: held-out 0.73%, late 2.20%   but c1*c2 -29.6%, c3*c4 +24.6%
+     Median |c1*c2| error is 10.4% while median held-out error is 0.11%.
+     The model predicts essentially perfectly with the wrong circuit.
+     FOR A CLINICAL PREDICTOR THIS IS GOOD NEWS: the non-identifiability
+     that wrecks mechanistic interpretation costs almost nothing in
+     prediction. For anyone reading fitted loop gains as biology it is the
+     opposite.
+
+  5. SELECTION RULE IS A NON-ISSUE HERE. Choosing the restart by lowest
+     TRAINING loss and by lowest HELD-OUT error (the unachievable oracle)
+     give almost identical numbers -- the best-training-loss restart is
+     already essentially the best available. Axis B has no headroom in this
+     configuration and should not be spent on.
+
+  6. SPREAD STILL MATTERS. 2 of 8 teachers fail: t3 (held-out 5.5%, g -28%)
+     and t2 (1.8%, g -17%). Medians of 0.11% hide a 5.46% worst case. The
+     failures are the same convergence failures seen throughout, not a
+     generalization phenomenon.
+
+  WHAT THIS MEANS FOR THE BENCHMARK ITSELF: it has saturated. When the
+  matched model predicts held-out sites to 0.1%, no pipeline comparison can
+  discriminate -- remaining differences are noise against a ceiling. Axes B
+  (selection) and D (restarts) are therefore not worth running, and axis C
+  (coupling form) cannot be judged on prediction here either. The benchmark
+  did its job: it showed the pipeline is not the problem.
+
+  NEXT: the only informative directions left are ones where the model is
+  NOT exactly right -- misspecification (teacher != student) and real data.
+  See section 6: under a clinical goal the real-data hold-out is the main
+  event, and this result strengthens that, because synthetic matched
+  conditions can no longer tell good pipelines from bad.
