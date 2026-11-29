@@ -30,12 +30,19 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
         iters: int = 200, lr: float = 0.03, window=(100, 400), integer_delays=False,
         grad_warmup_ms: int | None = 200, noise_scale=0.0, n_trials=1, noise_seed=0,
         coupling_mode: str = "laplacian", log=None, log_every=10, truth_z=None,
-        n_fits: int = 1):
+        n_fits: int = 1, loss_mode: str = "mse", split: int = 170):
     """Fit log-parameters `names` so the student's EEG matches `target` (S, C, T).
 
     Parameters not in `names` stay at `base` (default nominal). Loss is the MSE of
     baseline-corrected EEG in `window`, divided by the target's mean square.
     Returns dict with z history, loss history, final theta.
+
+    loss_mode: "mse" is the plain relative MSE over the whole window. "per_window" normalises
+    the early and late halves separately (boundary at sample `split`, absolute) and averages
+    them, so each contributes equally. This matters because on this protocol the early window
+    takes 92.9% of the squared-error budget while the LATE window carries nearly all of the
+    loop-gain information (docs/generalization_benchmark.txt section 0) -- plain MSE therefore
+    optimises mostly the part that carries least information.
 
     n_fits > 1 runs that many INDEPENDENT fits in one batched pass. `proto` must then hold
     n_fits blocks of the same S conditions (teacher-major), `target` must be (n_fits*S, C, T),
@@ -53,9 +60,22 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
     opt = torch.optim.Adam([z_fit], lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, iters, eta_min=lr * 0.05)
     y = ds.baseline_correct(torch.tensor(target, dtype=torch.float64))[..., window[0]:window[1]]
+    cut = split - window[0]                      # window-relative boundary
+
+    def per_fit_ms(t):
+        """Mean square per fit (or a scalar when n_fits == 1)."""
+        return t.pow(2).mean() if n_fits == 1 else t.reshape(n_fits, -1).pow(2).mean(1)
+
     # one normalisation per fit, so a loud teacher cannot dominate the summed loss
-    scale = y.pow(2).mean() if n_fits == 1 else \
-        y.reshape(n_fits, -1).pow(2).mean(1).reshape(n_fits, 1, 1, 1)
+    if loss_mode == "mse":
+        scales = (per_fit_ms(y),)
+    elif loss_mode == "per_window":
+        assert 0 < cut < y.shape[-1], (
+            f"loss_mode='per_window' needs split={split} strictly inside window {window} "
+            f"(recorded length {y.shape[-1]})")
+        scales = (per_fit_ms(y[..., :cut]), per_fit_ms(y[..., cut:]))
+    else:
+        raise ValueError(f"loss_mode must be 'mse' or 'per_window', got {loss_mode!r}")
     hist_z, hist_loss = [], []
     t0 = time.time()
     for it in range(iters):
@@ -69,14 +89,10 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
                    noise_scale=noise_scale, integer_delays=integer_delays, grad_warmup_ms=grad_warmup_ms,
                    coupling_mode=coupling_mode)
         e = ds.baseline_correct(e.mean(1))[..., window[0]:window[1]]
-        if n_fits == 1:
-            loss = (e - y).pow(2).mean() / scale
-            total = loss
-        else:
-            per = (e - y).reshape(n_fits, S_per, *e.shape[1:])
-            per_fit = per.pow(2).mean((1, 2, 3), keepdim=True) / scale
-            loss = per_fit.reshape(n_fits)
-            total = loss.sum()
+        d = e - y
+        parts = (d,) if loss_mode == "mse" else (d[..., :cut], d[..., cut:])
+        loss = sum(per_fit_ms(p) / sc for p, sc in zip(parts, scales)) / len(parts)
+        total = loss if n_fits == 1 else loss.sum()
         opt.zero_grad()
         total.backward()
         opt.step()
