@@ -1329,3 +1329,39 @@ comparison *more* necessary (couplings can no longer be ranked by CRB). The bloc
 separate finding in `docs/coupling_in_the_literature.txt`: neurofe's coupling does not match the
 equations in Momi 2023, so what the reference arm should implement is a question for William, not
 a default. Running ~10.5 h before that is settled risks measuring the wrong thing.
+
+## 2026-11-28 - Batched fitting: ~5.6x throughput for bit-equivalent results
+
+The network runs were costing ~10.5 h each (8 teachers x 8 restarts x 300 iterations) and the
+queue still holds the Laplacian reference arm, the mismatch re-run, tier S2, 20 nodes and the
+network posterior. Profiled it rather than accepting the cost.
+
+**The runs are dispatch-bound, not compute-bound.** Each Adam iteration forward-simulates 14,000
+sequential Euler steps on a 12x10x1 tensor (960 bytes) and backprops through 6,000 of them. The
+arithmetic per step is ~2,400 FLOPs (~0.2 us); PyTorch's per-op dispatch is ~5-20 us. Measured:
+widening the batch from 12 to 96 conditions costs 8.10 s -> 11.49 s per iteration, i.e. **8x the
+work for 1.4x the wall-clock (5.6x more throughput)**. Shortening the simulation barely helps by
+comparison (1000 ms of warm-up removed: 8.12 s -> 6.00 s), because the differentiated portion
+dominates. Running 8 separate processes on 8 cores also inflated per-iteration time from 8 s to
+~15 s through memory-bandwidth contention.
+
+**Change:** `core/diffsim.py` accepts per-row parameters (a 1-D tensor of length B becomes
+(B,1,1)), including per-row `mu`, which makes the delay tensors (B,N,N); `core/fitting.fit` takes
+`n_fits`, laying teachers out teacher-major, normalising each fit's loss separately and summing
+before one backward. The fits share no parameters, so the gradient of the sum is each fit's own
+gradient and Adam's per-element moments evolve independently -- batching is a pure speedup, not an
+approximation. Verified: 3 fits x 12 iterations, separate 302.3 s vs batched 104.8 s (2.88x at
+only 3 fits), with `max |z_separate - z_batched| = 6.1e-16`.
+
+**One honest caveat, chased rather than papered over.** The batched forward is not bit-exact
+against separate runs: a 0-dim parameter and a (B,1,1) one take different multiply kernels and
+round differently. Before accepting it I checked it is round-off and not a bug: the gap is a
+CONSTANT 3.55e-15 absolute from 1,100 to 20,000 Euler steps (a real error would grow with
+integration length), and it is unchanged with `integer_delays=True` and with identical mu on every
+row, so it is not the new delay indexing. The test asserts atol 1e-12 -- three orders above the
+observed floor, and ~11 orders tighter than the self-term-hold bug that file exists to catch
+(0.36 relative). Two new tests cover the batched run and the batched fit; all 10 pass.
+
+Expected effect: the ~10.5 h arm becomes ~2 h. More importantly, restart count stops being a
+budget decision -- the 2026-11-27 centred arm showed 8 restarts may still be too few (one teacher's
+best restart was 120x better than its own median), and 20 restarts was previously unaffordable.

@@ -99,3 +99,79 @@ def test_resting_rate_matches_stability_solver():
     roots = st.quiet_fixed_point(ds.NOMINAL_EFF)
     assert len(roots) == 1
     np.testing.assert_allclose(ds.resting_state(), roots[0], rtol=1e-6)
+
+
+def test_batched_parameters_match_separate_runs():
+    """One run() call with per-row parameters must equal N separate runs, bit for bit.
+
+    This is what makes batched fitting safe: the Euler loop is dispatch-bound, so widening the
+    batch is nearly free (8x the work for ~1.4x the wall-clock), but only if per-row parameters
+    are wired through correctly. Teacher mu differs per row here, so the per-row fractional
+    delay indices are exercised -- the part most likely to be silently broadcast wrong.
+
+    Not bit-exact, and the tolerance is justified rather than tuned until green. A 0-dim
+    parameter and a (B,1,1) one take different multiply kernels, so the two paths round
+    differently. Measured: the gap is a CONSTANT 3.55e-15 absolute (~2 ULP) and is unchanged
+    from 1,100 to 20,000 Euler steps, i.e. a round-off floor that does not accumulate -- a real
+    logic error would grow with integration length. It is also unchanged with integer_delays
+    (which bypasses the fractional-delay code) and with identical mu on every row, so it is not
+    coming from the delay indexing. atol 1e-12 clears it by three orders while staying ~11
+    orders tighter than the self-term-hold bug this file exists to catch (0.36 relative).
+    """
+    from syn_brain.core.params import draw_teacher
+    anat = load_anatomy(10)
+    net = ds.Net.from_anatomy(anat)
+    ki_col = site_weights(anat, centre=2)[:, 0][None, :]
+    seeds = (0, 3, 5)
+    amp = np.array([AMP])
+
+    sep = []
+    for sd in seeds:
+        tr = draw_teacher(10, seed=sd, spread=0.5).effective
+        th = {n: torch.tensor(float(tr[n]), dtype=torch.float64) for n in ds.PARAM_NAMES}
+        proto = ds.Protocol(ki=ki_col, amp=amp, pulse=PULSE, T=T, warmup_ms=50)
+        with torch.no_grad():
+            sep.append(ds.run(th, net, proto, noise_scale=0.0)[:, 0].numpy())
+    sep = np.concatenate(sep, 0)
+
+    truths = [draw_teacher(10, seed=sd, spread=0.5).effective for sd in seeds]
+    protob = ds.Protocol(ki=np.tile(ki_col, (len(seeds), 1)), amp=np.tile(amp, len(seeds)),
+                         pulse=PULSE, T=T, warmup_ms=50)
+    thb = {n: torch.tensor([float(t[n]) for t in truths], dtype=torch.float64)
+           for n in ds.PARAM_NAMES}
+    with torch.no_grad():
+        bat = ds.run(thb, net, protob, noise_scale=0.0)[:, 0].numpy()
+
+    assert len({round(float(t["mu"]), 6) for t in truths}) == len(seeds), "mu must differ per row"
+    np.testing.assert_allclose(sep, bat, rtol=1e-9, atol=1e-12)
+
+
+def test_batched_fit_matches_separate_fits():
+    """n_fits>1 must reproduce the same optimisation trajectory as fitting one at a time."""
+    from syn_brain.core.fitting import fit
+    from syn_brain.core.params import draw_teacher
+    anat = load_anatomy(10)
+    net = ds.Net.from_anatomy(anat)
+    ki_col = site_weights(anat, centre=2)[:, 0][None, :]
+    amp = np.array([AMP])
+    names = tuple(n for n in ds.PARAM_NAMES if n != "std_in")
+    seeds, iters = (0, 3), 3
+
+    def proto(n):
+        return ds.Protocol(ki=np.tile(ki_col, (n, 1)), amp=np.tile(amp, n),
+                           pulse=PULSE, T=150, warmup_ms=50)
+
+    tgt, z0 = [], []
+    for i, sd in enumerate(seeds):
+        tr = draw_teacher(10, seed=sd, spread=0.5).effective
+        th = {n: torch.tensor(float(tr[n]), dtype=torch.float64) for n in ds.PARAM_NAMES}
+        with torch.no_grad():
+            tgt.append(ds.run(th, net, proto(1), noise_scale=0.0)[:, 0].numpy())
+        z0.append(np.full(len(names), 0.05 * (i + 1)))
+    z0 = np.stack(z0)
+
+    sep = np.stack([fit(tgt[i], net, proto(1), names, z0=z0[i], iters=iters,
+                        grad_warmup_ms=20)["z"][-1] for i in range(len(seeds))])
+    bat = fit(np.concatenate(tgt, 0), net, proto(len(seeds)), names, z0=z0, iters=iters,
+              grad_warmup_ms=20, n_fits=len(seeds))["z"][-1]
+    np.testing.assert_allclose(sep, bat, atol=1e-10)
