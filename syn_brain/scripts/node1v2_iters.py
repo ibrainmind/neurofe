@@ -1,9 +1,16 @@
 """Adversarial check: is the two-node failure just too small an iteration budget?
 
-E3 ran 300 Adam iterations. If 10x more iterations converges the five failed subjects, then
-"the optimiser fails" overstates it -- the honest statement would be "300 iterations is not
-enough", which is a far more benign finding. This re-runs the 2-node arm at 3000 iterations,
-everything else identical.
+E3 ran 300 Adam iterations. If more iterations converges the five failed subjects, then "the
+optimiser fails" overstates it -- the honest statement would be "300 iterations is not enough",
+which is a far more benign finding.
+
+DESIGN NOTE (reduced, per the compute-budget rule in CLAUDE.md). The first version of this ran
+3000 iterations. Measured cost on this machine is 10.8 s/iteration for the 2-node arm, so that
+is ~9 hours -- over the ~8 hour budget. It is also the wrong experiment: a single endpoint at
+3000 cannot distinguish "still descending, needs more" from "stalled". core.fitting.fit records
+z at EVERY iteration, so instead this runs 1000 iterations (~3 h) and keeps the whole
+trajectory. The error-vs-iteration curve answers the question directly: if the error on g is
+flat from iteration 300 to 1000, the optimiser has stalled and more iterations will not help.
 
     PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_iters
 """
@@ -16,7 +23,8 @@ from syn_brain.core.fitting import fit
 from syn_brain.scripts.node1v2_study import (OUT, AMPS, PULSE, T, WARM, WINDOW, NAMES9,
                                              nets, proto_for)
 
-ITERS = 3000
+ITERS = 1000
+STRIDE = 10        # keep every 10th iterate; 1000x6x9 float64 is small either way
 
 
 def main():
@@ -33,7 +41,10 @@ def main():
         tgt = ds.run(thb, net2, pb, noise_scale=0.0)[:, 0].numpy()
     truth_z = np.stack([[np.log(tr[n] / ds.NOMINAL_EFF[n]) for n in NAMES9] for tr in truths])
     r = fit(tgt, net2, pb, NAMES9, z0=np.zeros((n_t, len(NAMES9))), iters=ITERS,
-            window=WINDOW, log=log, log_every=250, n_fits=n_t)
+            window=WINDOW, log=log, log_every=100, n_fits=n_t)
+    # full trajectory, not just the endpoint: err_traj[it, subject, param]
+    err_traj = np.exp(r["z"][::STRIDE] - truth_z[None]) - 1
+    loss_traj = np.asarray(r["loss"])[::STRIDE]
     err = np.exp(r["z"][-1] - truth_z) - 1
     loss = np.asarray(r["loss"][-1]).reshape(-1)
     old = np.load(OUT / "e3_recovery.npz")
@@ -46,7 +57,12 @@ def main():
     log.info("median |err g|: %.1f%% @300  ->  %.1f%% @%d",
              100 * np.median(np.abs(old["n2_err"][:, gi])),
              100 * np.median(np.abs(err[:, gi])), ITERS)
-    np.savez_compressed(OUT / "e3c_iters.npz", err=err, loss=loss,
+    gtr = np.abs(err_traj[:, :, gi])
+    log.info("median |err g| vs iteration: %s", "  ".join(
+        f"@{i*STRIDE}={100*np.median(gtr[i]):.1f}%" for i in
+        (0, 300 // STRIDE, 500 // STRIDE, 700 // STRIDE, len(gtr) - 1)))
+    np.savez_compressed(OUT / "e3c_iters.npz", err=err, loss=loss, err_traj=err_traj,
+                        loss_traj=loss_traj, stride=STRIDE,
                         names=np.array(NAMES9), iters=ITERS)
     log.info("saved")
 

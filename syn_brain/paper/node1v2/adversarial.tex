@@ -3,11 +3,21 @@ rather than an information limit. Here are the two ways that claim is most likel
 and what happened when each was checked.
 
 \paragraph{Risk 1 --- the iteration budget is simply too small.}
-E3 ran 300 Adam iterations. If ten times as many iterations converged the five failed subjects,
-the honest statement would be the far more benign ``300 iterations is not enough'' rather than
-``the optimiser fails''. \emph{Decision rule, fixed before running:} if at 3000 iterations the
-median error on $g$ falls below $5\%$ and the training losses reach the order of $10^{-4}$ that
-the one-node arm achieves, the claim is withdrawn and restated as a budget problem.
+E3 ran 300 Adam iterations. If more iterations converged the five failed subjects, the honest
+statement would be the far more benign ``300 iterations is not enough'' rather than ``the
+optimiser fails''.
+
+\emph{Design, and a correction to it.} The first version of this check ran 3000 iterations and
+compared endpoints. Two things were wrong with that. It costs $\approx9$ hours at the measured
+$10.8$\,s/iteration for the two-node arm, over our compute budget; and more importantly an
+endpoint cannot distinguish \emph{still descending, needs more} from \emph{stalled}. Since
+\code{core/fitting.fit} records the parameter vector at every iteration, the better experiment
+is to run $1000$ iterations ($\approx3$ hours) and keep the whole trajectory.
+
+\emph{Decision rule, fixed before running:} if the median error on $g$ falls by more than
+$2\times$ between iteration $300$ and iteration $1000$, the fits were still descending when E3
+stopped them, and the claim is withdrawn and restated as a budget problem. If it is flat to
+within $2\times$, the optimiser has stalled and more iterations will not rescue it.
 
 \textsc{Result:} \input{risk1_result}
 

@@ -204,12 +204,57 @@ def fig5_recovery():
     axes[0].set_ylabel("|relative error| after fitting (%)")
     _save(fig, "fig5_recovery")
 
+# ---------------------------------------------------------------------------- Figure 6
+def fig6_convergence():
+    """Does the two-node fit need more iterations, or has it stalled? (E3c)
+
+    E3 stopped at 300 iterations, so "the optimiser fails" could really mean "the budget was
+    too small". This plots the whole trajectory to 1000 iterations. A curve still descending at
+    300 would support the budget explanation; a flat one does not.
+
+    All six subjects are drawn in the SAME colour, deliberately: they are six samples of one
+    quantity, not six categories, so cycling hues would imply a distinction that is not there.
+    The one subject whose fit converged is the only one highlighted, because the whole argument
+    turns on it. Returns False (drawing nothing) if E3c has not been run yet.
+    """
+    f = IN / "e3c_iters.npz"
+    if not f.exists():
+        print("skip fig6: run scripts/node1v2_iters.py first")
+        return False
+    d = np.load(f)
+    names = [str(s) for s in d["names"]]
+    it = np.arange(d["err_traj"].shape[0]) * int(d["stride"])
+    gerr = 100 * np.abs(d["err_traj"][:, :, names.index("g")])   # (iter, subject)
+    loss = d["loss_traj"]                                        # (iter, subject)
+
+    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.5))
+    for k, (vals, ylab, title) in enumerate([
+            (loss, "training loss", "(a) training loss"),
+            (gerr, "|relative error| on $g$ (%)", "(b) error on the coupling gain $g$")]):
+        for j in range(vals.shape[1]):
+            conv = j == 0                       # t0, the one fit that converged in E3
+            ax[k].plot(it, vals[:, j], color=BLUE if conv else MUTED,
+                       lw=1.6 if conv else 0.9, alpha=1.0 if conv else 0.45,
+                       zorder=3 if conv else 2,
+                       label=("subject t0 (converged)" if conv else
+                              "the other five" if j == 1 else None))
+        ax[k].axvline(300, color=ORANGE, lw=1.0, ls="--", zorder=1)
+        ax[k].text(300, ax[k].get_ylim()[1], " E3 stopped here", color=ORANGE,
+                   fontsize=6.5, va="top", ha="left")
+        ax[k].set_yscale("log"); ax[k].set_xlabel("Adam iteration")
+        ax[k].set_ylabel(ylab); ax[k].set_title(title); _grid(ax[k])
+    ax[0].legend(loc="lower left")
+    _save(fig, "fig6_convergence")
+    return True
+
+
 def main():
     fig1_mechanism()
     fig2_consequence()
     fig3_step_size()
     fig4_identifiability()
     fig5_recovery()
+    fig6_convergence()
 
 
 if __name__ == "__main__":
