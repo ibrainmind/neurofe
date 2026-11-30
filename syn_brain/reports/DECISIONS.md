@@ -1461,3 +1461,70 @@ problem. The only informative directions left are those where the model is NOT e
 misspecification (teacher != student) and real data. Under the clinical goal that makes the
 real-data hold-out the main event, and this result strengthens it, because synthetic matched
 conditions can no longer distinguish a good pipeline from a bad one.
+
+---
+
+## 2026-11-30 -- node1v2 study: the g failure is the optimiser, not identifiability
+
+Branch `node1v2_study`. Plan `docs/node1v2_study_plan.txt`, report
+`paper/node1v2/report.pdf`, figures `scripts/node1v2_figures.py`.
+
+**Why restart at two nodes.** The network record had accumulated a chain of conclusions that were
+later overturned, because the self-term hold bug was present for most of it. Rather than add
+another layer of analysis on top of a contested base, this restarts at the smallest system in
+which coupling exists at all. Every contested phenomenon -- coupling blow-up, g bias, the fake
+instability -- involves coupling, so 1-vs-2 nodes isolates "what does ONE connection change?"
+with nothing else moving. Real anatomy throughout (Schaefer parcels 0 and 199, true tract length
+164.8 mm, true leadfield columns); the 1-node arm is the SAME parcel with the partner removed.
+
+**Decision: keep the two "Euler step" issues permanently separate in all future writing.** They
+were conflated and that is a main source of confusion in the record. Issue A (sample-and-hold of
+the instantaneous coupling self term) was a bug in our differentiable simulator, now fixed and
+reproducible on demand via the explicit `selfterm_hold=True` ablation flag -- so demonstrating it
+never requires a second implementation of the simulator again. Issue B (explicit-Euler
+anti-damping proportional to dt) is not a bug and, measured here, is not active at these settings
+(dt 0.1 vs 0.01 ms agree to 1-3%).
+
+**Why the bug survived weeks of experiments: the input clip hid it.** With the clip off the held
+scheme is 26.7x the correct one at g=500; with the clip on, the largest difference anywhere in
+the g sweep is 0.028 uV. It was invisible in the observable. The root cause was the absence of
+any test for diffsim.py while simulator.py was pinned to neurofe; `tests/test_diffsim.py` now
+closes that gap.
+
+**One connection is worth a lot of identifiability.** CRB improves on EVERY shared parameter
+(c2 9x, c3 13x, c4 10x) and takes g and mu from identically-zero Jacobian columns -- unmeasurable
+in principle -- to 0.75% and 0.040%.
+
+**THE RESULT: poor recovery of g is an OPTIMISATION failure, not an information limit.** Despite
+that CRB, two-node fits land at 42% median error on g, and fitting two nodes is 233x harder than
+fitting one (median final loss 4.7e-3 vs 2.0e-5) on noise-free data. Per subject the error on g
+tracks the final training loss, and the single subject whose fit converged recovered g to 0.8%.
+Noise-free, nine parameters, CRB 0.75% -- the information is there and Adam does not reach it.
+**This reframes the network-scale record: results read as telling us what EEG can reveal about
+coupling may be telling us about the optimiser instead.** Before any further identifiability
+conclusion at scale, fix the optimiser -- initialisation, schedule, restarts, parameterisation.
+
+**Held-out error tracks g, not the loop gains** (Spearman +0.89 for g; +0.09 for c1, +0.26 for
+c2/c3; n=6, indicative only). This explains the 10-node finding recorded above that predictions
+were accurate to 0.12% while c1*c2 was 29% off: the loop gains compensate for one another so
+their error is nearly free in prediction, whereas an error in g shows up directly in the output.
+Same split verdict as before -- benign for the clinical goal, fatal for mechanistic read-out.
+Extrapolating 1.5x beyond the training amplitudes costs essentially nothing (10.5% -> 10.3%).
+
+**Adversarial checks (CLAUDE.md requirement).** Risk 2 -- that the one converged subject merely
+started near the answer, since all fits initialise at nominal -- is REFUTED in the opposite
+direction: that subject started furthest from the truth of all six (true g 91% above nominal),
+and starting distance is uncorrelated with final error (rho -0.14). Risk 1 (iteration budget) is
+running as E3c with its decision rule fixed in advance.
+
+**Decision: reduced design for E3c, per the compute-budget rule.** The first version ran 3000
+iterations and compared endpoints: ~9 h at the measured 10.8 s/iteration, over budget, and an
+endpoint cannot distinguish "still descending" from "stalled". `core.fitting.fit` records z every
+iteration, so E3c instead runs 1000 iterations (~2.3 h) and keeps the trajectory; the answer is
+read off the curve.
+
+**Deliberately NOT done here**, to avoid reintroducing the confound this study exists to remove:
+no new simulator, no coupling-form comparison. The coupling-form question from 2026-11-28
+(neurofe's coupling does not match the equations of the papers it implements -- missing outer
+sigmoid, missing mean input p; see `docs/coupling_in_the_literature.txt`) remains OPEN and still
+needs William's ruling.
