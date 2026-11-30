@@ -1,0 +1,155 @@
+ONE NODE VS TWO NODES: A MINIMAL, FULLY INSPECTABLE TEACHER-STUDENT STUDY
+==========================================================================
+
+Status     : plan, 2026-11-30. Branch node1v2_study.
+Why now    : the network study produced a chain of conclusions that were later
+             overturned (coupling instability, g bias, the generalization
+             failure), because a simulator bug was present for most of it.
+             Rather than add another layer, this restarts from the smallest
+             system in which the contested phenomena can exist at all, where
+             every number can be checked by hand.
+Deliverable: syn_brain/paper/node1v2/report.pdf (LaTeX), figures produced by
+             syn_brain/scripts/node1v2_figures.py (reviewable on its own).
+
+
+1. WHY ONE NODE VS TWO
+-----------------------
+
+Everything that confused us involves COUPLING:
+  * whether the coupling term can blow up,
+  * whether the global gain g is identifiable,
+  * whether an implementation detail of the coupling created a fake instability.
+
+A single Jansen-Rit column has no coupling at all. Two columns have exactly one
+connection. So the 1-vs-2 contrast isolates "what does ONE connection change?"
+with nothing else moving. There is no connectome, no site selection, no
+multi-site protocol, no per-subject amplitude calibration -- all the machinery
+that made the 10-node results hard to attribute.
+
+The anatomy is still real, not invented: load_anatomy(2) keeps parcels 0 and 199
+of the Schaefer-200 atlas, with their true tract length and the true 62-channel
+leadfield columns. One symmetric connection of normalised weight w = 0.7071,
+tract length 164.8 mm, which at the nominal conduction velocity mu = 2.5 mm/ms
+is a delay of 65.9 ms -- long enough to be visible by eye in the response.
+The 1-node case is THE SAME node (parcel 0, same leadfield column) with the
+partner removed, so the only difference between the two arms is the connection.
+
+(load_anatomy(1) cannot be used directly: normalising a 1x1 all-zero SC matrix
+produces NaN. The 1-node arm is therefore built explicitly with w = 0.)
+
+
+2. THE TWO "EULER STEP" ISSUES, WHICH ARE NOT THE SAME THING
+-------------------------------------------------------------
+
+These were conflated in earlier write-ups and are a main reason the record is
+confusing. Both involve the numbers "1 ms" and "0.1 ms", and they are different.
+
+  The model has TWO time scales:
+    integration step   dt   = 0.1 ms   (the Euler step actually taken)
+    sample step             = 1 ms     (10 integration steps; the rate at which
+                                        the delay history buffer is written and
+                                        the EEG is recorded)
+
+  ISSUE A -- SAMPLE-AND-HOLD OF THE COUPLING SELF TERM  (an implementation bug,
+  found 2026-11-27, now fixed).
+    The Laplacian coupling is   g * ( sum_j w_ij E_j(t - tau_ij)  -  d_i E_i(t) ).
+    The first part is a DELAYED term read from a buffer that only exists at 1 ms
+    resolution, so holding it for 1 ms is correct and unavoidable.
+    The second part, -d_i E_i(t), is INSTANTANEOUS: it depends on the node's own
+    state right now. neurofe and core/simulator.py recompute it at every 0.1 ms
+    sub-step. core/diffsim.py computed it once per 1 ms and held it for all ten
+    sub-steps.
+    Consequence: -g d_i E_i is a high-gain NEGATIVE FEEDBACK loop. Holding it
+    makes it a DELAYED negative feedback loop, and delayed negative feedback
+    oscillates and then diverges once the gain is high enough. The fabricated
+    oscillation appeared at 56-72 Hz and got worse with g, which is exactly what
+    a genuine high-g instability would look like -- hence the months of wrong
+    conclusions. This is a bug in OUR differentiable simulator, not in the model
+    and not in neurofe.
+
+  ISSUE B -- INTEGRATION ACCURACY NEAR A BIFURCATION  (a real numerical effect,
+  found in the single-node study, not a bug).
+    Explicit Euler adds a small amount of anti-damping proportional to dt. Near a
+    Hopf boundary, where the true system is only weakly damped, that can be
+    enough to turn a decaying oscillation into a sustained one. The single-node
+    work saw a 1.2 mV oscillation at dt = 0.1 ms that decayed at dt = 0.01 ms.
+    Nothing is implemented wrongly; the step is simply too coarse there.
+
+  Issue A is about WHICH TERMS ARE UPDATED HOW OFTEN inside one step.
+  Issue B is about HOW BIG the step is.
+  Experiment E1 demonstrates A; experiment E4 demonstrates B. Keeping them in
+  one document, side by side, is the point.
+
+
+3. EXPERIMENTS
+---------------
+
+  E1  THE HOLD ARTIFACT, MINIMALLY.
+      2 nodes, nominal parameters, sweep g. Run each g twice: self term held for
+      1 ms (reproducing the bug, via a new explicit ablation flag) and updated
+      every 0.1 ms (correct). Report the late-window amplitude of E - I under
+      both, and the oscillation frequency where it diverges.
+      Also plot the coupling term itself over a few ms under both schemes -- the
+      held version is a staircase lagging the true value, which is the whole
+      mechanism in one picture.
+      PREDICTION (stated before running): held diverges above some g, correct
+      does not; divergence frequency 50-100 Hz; 1 node is unaffected at any g
+      because it has no coupling term.
+
+  E2  WHAT ONE CONNECTION DOES TO IDENTIFIABILITY.
+      Fisher information / Cramer-Rao bounds in log-parameter space, computed by
+      central differences, for the 1-node and 2-node arms. Parameters a, b,
+      c1-c4, k exist in both; g and mu exist only with 2 nodes.
+      Questions: do the shared parameters become better or worse determined when
+      a connection is added? Are g and mu determined at all from a single
+      connection? Report the whole CRB table and the Fisher eigen-spectrum.
+
+  E3  TEACHER-STUDENT RECOVERY, 1 VS 2 NODES.
+      Draw N teachers (+-50% around nominal, seeded), simulate, fit with the
+      existing core/fitting.py, and compare recovered vs true parameters. Report
+      per-teacher, not just medians -- every gate in this study so far has had a
+      median pass while a third of subjects failed.
+      Also report held-out prediction error, so the parameter question and the
+      prediction question are kept visibly separate: the 10-node work ended with
+      predictions accurate to 0.1% while loop gains were 10-30% wrong, and that
+      distinction is the single most useful thing to carry forward.
+
+  E4  INTEGRATION STEP ACCURACY (issue B).
+      Re-run a 2-node case at dt = 0.1 ms and dt = 0.01 ms and compare. Where the
+      two disagree, the coarse step is the cause, not the model.
+
+4. WHAT THIS STUDY DELIBERATELY DOES NOT DO
+--------------------------------------------
+
+  * No new simulator. Everything runs through core/diffsim.py, which is pinned to
+    core/simulator.py (and thence to neurofe) by tests/test_diffsim.py. Writing a
+    second implementation is exactly how issue A survived unnoticed for weeks.
+  * No coupling-form comparison. That question is open (see
+    docs/coupling_in_the_literature.txt: neurofe's coupling does not match the
+    equations in the papers it implements) but it is a separate decision and
+    would reintroduce the confound this study is built to remove.
+  * No claim about real brains. This is a numerical study of an estimator on a
+    model, and nothing here transfers to clinical use without real data.
+
+5. PASS / REPORTING CRITERIA (fixed before running)
+----------------------------------------------------
+
+  There is no pass/fail gate: this is a characterisation study, not a phase gate.
+  What it must deliver:
+    (a) a figure that makes issue A unambiguous to a reader who has not followed
+        the history,
+    (b) a CRB table for 1 vs 2 nodes with every number reproducible from the
+        saved arrays,
+    (c) recovery results reported per teacher with the spread visible,
+    (d) every figure traceable to a named function in
+        syn_brain/scripts/node1v2_figures.py.
+
+6. FILES
+---------
+
+  docs/node1v2_study_plan.txt        this plan
+  scripts/node1v2_study.py           runs E1-E4, saves results/node1v2/*.npz
+  scripts/node1v2_figures.py         ALL plotting code, one function per figure
+  paper/node1v2/report.tex           the report
+  paper/node1v2/build.sh             pdflatex wrapper
+  paper/node1v2/report.pdf           the deliverable

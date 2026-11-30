@@ -1,0 +1,252 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}
+\definecolor{boxrule}{HTML}{9DB4CC}
+\newsavebox{\keyboxsave}
+\newenvironment{keybox}
+  {\begin{lrbox}{\keyboxsave}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+  {\end{minipage}\end{lrbox}%
+   \par\medskip\noindent\setlength{\fboxsep}{9pt}%
+   \colorbox{boxbg}{\usebox{\keyboxsave}}\par\medskip}
+
+\title{\vspace{-1.5cm}One node versus two: a minimal, fully inspectable\\
+       teacher--student study of the Jansen--Rit fitting pipeline}
+\author{syn\_brain study \,\textbar\, branch \code{node1v2\_study}}
+\date{30 November 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\begin{keybox}
+\textbf{Why this exists.} The 10-node network study produced a chain of conclusions that were
+later overturned, because a bug in our differentiable simulator was present for most of it.
+Rather than add another layer of analysis on top, this restarts from the smallest system in
+which the contested phenomena can exist at all: one Jansen--Rit column, and two columns joined
+by a single connection. Every number here can be checked by hand.
+
+\medskip
+\textbf{What it finds.} (i)~The simulator bug is reproduced and explained in the minimal
+setting, and the reason it went unnoticed for weeks is now explicit: the input clip hides it
+almost perfectly in the observable signal (maximum effect on the EEG across the whole sweep:
+$0.028\,\mu$V). (ii)~Adding a \emph{single} connection improves the best achievable precision
+on every shared parameter, by $3$--$13\times$ for the excitatory/inhibitory loop gains, and
+turns the two coupling parameters from \emph{unmeasurable in principle} into two of the best
+determined in the model. (iii)~The two ``Euler step'' issues that have been conflated in
+earlier write-ups are different things, and only one of them was ever a bug.
+\end{keybox}
+
+\section{The system}
+
+Both arms use the real anatomy, not an invented one. \code{load\_anatomy(2)} keeps Schaefer
+parcels $0$ and $199$: one symmetric connection of normalised weight $w=0.7071$, true tract
+length $164.8$\,mm, and the true 62-channel leadfield columns. At the nominal conduction
+velocity $\mu=2.5$\,mm/ms that tract is a delay of $\mathbf{65.9}$\,\textbf{ms} --- long enough
+to see by eye in the response.
+
+The one-node arm is \emph{the same parcel with the partner removed} ($w=0$, same leadfield
+column), so the only difference between the arms is the presence of one connection.
+Stimulation is identical in both: a single pulse into node~0 at three amplitudes
+($500/1000/2000$). Everything runs through \code{core/diffsim.py}, which
+\code{tests/test\_diffsim.py} pins to \code{core/simulator.py} and thence to neurofe; no
+simulator is reimplemented for this study, because writing a parallel copy is exactly how the
+bug below survived.
+
+\section{The two ``Euler step'' issues are not the same thing}
+
+This is the main source of confusion in the existing record, so it is worth stating flatly.
+The model has \emph{two} time scales: an integration step $\mathrm{d}t=0.1$\,ms (the Euler step
+actually taken) and a sample step of $1$\,ms (ten integration steps --- the rate at which the
+delay history buffer is written and the EEG recorded).
+
+\paragraph{Issue A --- sample-and-hold of the coupling self term (a bug; fixed 27 Nov).}
+The Laplacian coupling is
+\[
+  g\Big(\textstyle\sum_j w_{ij}\,E_j(t-\tau_{ij}) \;-\; d_i\,E_i(t)\Big).
+\]
+The first part is \emph{delayed}, read from a buffer that only exists at $1$\,ms resolution, so
+holding it for a millisecond is correct and unavoidable. The second part, $-d_i E_i(t)$, is
+\emph{instantaneous}: it depends on the node's own state right now. neurofe and
+\code{core/simulator.py} recompute it at every $0.1$\,ms sub-step; \code{core/diffsim.py}
+computed it once per millisecond and reused that value ten times.
+
+Figure~\ref{fig:mech} shows what that means. Because $-g d_i E_i$ is a high-gain
+\emph{negative feedback} loop, holding it makes it a \emph{delayed} negative feedback loop ---
+and delayed negative feedback oscillates, then diverges, once the gain is high enough.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig1_mechanism.pdf}
+\caption{The mechanism, at sub-step resolution. (a) The coupling term fed into the excitatory
+population: recomputed every $0.1$\,ms (blue) versus held for a whole millisecond (orange).
+The held version is a staircase that systematically lags the true value. (b) The resulting
+error, which rebuilds over each millisecond and resets --- a sawtooth injected into a feedback
+loop. Produced by \code{fig1\_mechanism()}.}
+\label{fig:mech}
+\end{figure}
+
+\paragraph{The consequence, and why it hid.}
+Table~\ref{tab:hold} and Figure~\ref{fig:cons} sweep the coupling gain with the self term held
+and updated, with the model's input clip disabled and at its normal value. With the clip
+\emph{off}, the held scheme is $27\times$ larger than the correct one at $g=500$, where the
+correct scheme is still quiescent --- a fake instability that looks exactly like a real one.
+Above $g\approx750$ the correct scheme develops its own, \emph{genuine} instability, so the two
+are separable rather than confounded. With the clip \emph{on} --- the way the model is actually
+run --- the largest difference anywhere in the sweep is $0.028\,\mu$V. The bug was invisible in
+the observable, which is precisely why weeks of network experiments were interpreted on top of
+it.
+
+\begin{table}[htbp]\centering\small
+\caption{Late-window r.m.s.\ of $E-I$ ($\mu$V), two nodes, input clip disabled.}
+\label{tab:hold}
+\begin{tabular}{rrrr}
+\toprule
+$g$ & updated every $0.1$\,ms & held for $1$\,ms & ratio\\
+\midrule
+ 250 &  0.57 &  0.77 & $1.3\times$\\
+ 500 &  1.21 & 32.24 & $\mathbf{26.7\times}$\\
+ 750 & 16.49 & 66.92 & $4.1\times$\\
+1000 & 25.16 & 27.03 & $1.1\times$\\
+2000 & 37.35 & 82.62 & $2.2\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig2_consequence.pdf}
+\caption{(a) With the input clip disabled, the held scheme (orange) diverges at a coupling gain
+where the correct scheme (blue) is still quiet. (b) The same runs with the clip at its normal
+value: the two are indistinguishable. Note both panels share a vertical scale --- the clipped
+runs are not merely similar to each other, they are far smaller than the unclipped ones.
+Produced by \code{fig2\_consequence()}.}
+\label{fig:cons}
+\end{figure}
+
+\paragraph{Issue B --- integration accuracy (not a bug).}
+Explicit Euler adds a small amount of anti-damping proportional to $\mathrm{d}t$. Near a weakly
+damped regime that can be enough to sustain an oscillation that a finer step lets decay; the
+single-node study saw exactly this. Figure~\ref{fig:step} repeats the comparison here, at
+$\mathrm{d}t=0.1$\,ms and $0.01$\,ms with the \emph{correct} update scheme. The two agree to
+$1$--$3\%$: at these coupling gains, with the clip on, the step size is adequate and issue~B is
+simply not active. Nothing is implemented wrongly --- the step is just a step.
+
+\medskip
+\noindent Issue~A is about \emph{which terms are refreshed how often inside a step}. Issue~B is
+about \emph{how big the step is}. They are independent, and only A was a defect.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig5_step_size.pdf}
+\caption{Issue B, kept visibly separate from issue A: the same correct scheme integrated at
+$\mathrm{d}t=0.1$\,ms and $0.01$\,ms. The traces agree closely, so at these settings the
+integration step is not a source of error. Produced by \code{fig5\_step\_size()}.}
+\label{fig:step}
+\end{figure}
+
+\section{What one connection does to identifiability}
+
+Table~\ref{tab:crb} gives the Cram\'er--Rao bound --- the best relative precision any unbiased
+estimator could achieve at $0.42\,\mu$V sensor noise --- for each parameter, with and without
+the single partner node.
+
+\begin{table}[htbp]\centering\small
+\caption{Cram\'er--Rao bounds (relative s.e., \%). ``---'' means the parameter has an
+identically zero Jacobian column: an isolated node has no coupling, so $g$ and $\mu$ cannot be
+measured \emph{even in principle}.}
+\label{tab:crb}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & $a$ & $b$ & $g$ & $c_1$ & $c_2$ & $c_3$ & $c_4$ & $\mu$ & $k$\\
+\midrule
+1 node  & 0.98 & 10.9 & --- & 45.2 & 62.6 & 90.4 & 180 & --- & 0.64\\
+2 nodes & 0.42 & 3.14 & 0.75 & 17.3 & 6.92 & 7.09 & 18.4 & 0.040 & 0.60\\
+\midrule
+improvement & $2.3\times$ & $3.5\times$ & --- & $2.6\times$ & $\mathbf{9.0\times}$ &
+$\mathbf{12.8\times}$ & $\mathbf{9.8\times}$ & --- & $1.1\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two things stand out.
+
+\textbf{One connection improves \emph{every} shared parameter, and the loop gains most of all}
+($c_2$ $9\times$, $c_3$ $13\times$, $c_4$ $10\times$). The mechanism is visible in the model:
+the partner returns a delayed copy of the node's own activity $65.9$\,ms later, which drives the
+excitatory--inhibitory loop a second time, at a moment when the loop is in a different state.
+An isolated column is driven once and then simply rings down; the loop gains barely modulate
+what the sensor sees, which is why they sit at $45$--$180\%$ in the one-node arm. This is the
+same phenomenon the single-node study described as ``at rest a column is a near-linear
+filter'' --- and one connection is enough to break it.
+
+\textbf{$g$ and $\mu$ go from unmeasurable to among the best determined} ($0.75\%$ and
+$0.040\%$). $\mu$ is especially sharp because it sets \emph{when} the echo arrives, and timing
+is the thing EEG measures best. Note the trap this exposes: a pseudo-inverse applied to the
+one-node Fisher matrix reports $g$ and $\mu$ with near-zero variance, i.e.\ as perfectly
+determined, when in fact they have no gradient at all. The analysis code checks the sensitivity
+explicitly and reports them as unmeasurable instead.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig3_identifiability.pdf}
+\caption{Best achievable precision per parameter, one node versus two (log scale; lower is
+better). Hatched bars mark parameters with no gradient at all rather than plotting a
+meaningless pseudo-inverse value. Produced by \code{fig3\_identifiability()}.}
+\label{fig:crb}
+\end{figure}
+
+\section{Recovery by gradient fitting}
+
+\input{recovery_section}
+
+\section{What this study does and does not show}
+
+\textbf{It shows} that the simulator defect is real, minimal, reproducible, and now understood;
+that the input clip concealed it; that the two ``step'' issues are distinct; and that a single
+anatomical connection is worth a large amount of identifiability for the loop gains.
+
+\textbf{It does not show} anything about real brains. This is a numerical study of an estimator
+on a model, in a setting where the student is \emph{the same equations} as the teacher. That
+design can measure whether the optimiser finds what the model generated; it cannot measure
+whether the model is a good description of a cortex, because the question is invisible by
+construction. The coupling-form question --- that neurofe's coupling does not match the
+equations of the papers it implements (\code{docs/coupling\_in\_the\_literature.txt}) --- is
+deliberately untouched here, because reintroducing it would restore the confound this study
+exists to remove.
+
+\section*{Reproducing this, and where the code is}
+
+\begin{tabular}{ll}
+\toprule
+Plan and rationale & \code{syn\_brain/docs/node1v2\_study\_plan.txt}\\
+Experiments (E1--E4) $\rightarrow$ \code{.npz} & \code{syn\_brain/scripts/node1v2\_study.py}\\
+\textbf{All plotting code} & \code{syn\_brain/scripts/node1v2\_figures.py}\\
+This report & \code{syn\_brain/paper/node1v2/report.tex}, built by \code{build.sh}\\
+\bottomrule
+\end{tabular}
+
+\medskip
+\noindent Each figure is produced by a single named function in the figures module
+(\code{fig1\_mechanism}, \code{fig2\_consequence}, \code{fig3\_identifiability},
+\code{fig4\_recovery}, \code{fig5\_step\_size}), named for the figure it draws. That module
+computes nothing beyond reshaping: all numbers come from the experiment script, so what was run
+and how it was drawn stay separable.
+
+\begin{verbatim}
+cd <repo root>
+PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_study
+PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_figures
+syn_brain/paper/node1v2/build.sh
+\end{verbatim}
+
+\noindent The sample-and-hold defect is reproducible on demand through the same code path as
+the fix, via \code{ds.run(..., selfterm\_hold=True)} --- an explicit ablation flag, so that
+demonstrating the bug does not require a second implementation of the simulator.
+
+\end{document}

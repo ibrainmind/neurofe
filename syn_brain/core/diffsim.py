@@ -169,7 +169,7 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         noise_scale: float = 1.0, integer_delays: bool = False, step_size: float = 1e-4,
         hidden: int = 10, grad_warmup_ms: int | None = None, state0=None, return_state=False,
         coupling_mode: str = "laplacian", rest_base: dict | None = None, clip_stats: bool = False,
-        dtype=torch.float64):
+        selfterm_hold: bool = False, trace_substep: bool = False, dtype=torch.float64):
     """Simulate every condition (x n_trials) and return EEG (S, n_trials, C, T).
 
     noise_scale = 0 gives a deterministic run (std_in then has no effect).
@@ -181,6 +181,17 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     (g * sum_j w_ij * S(E_j delayed), a positive, degree-weighted mean drive), or
     "non_diffusive_centred" (g * sum_j w_ij * (S(E_j delayed) - S_bar), zero mean drive at
     rest without the Laplacian's self-feedback term -- see resting_rate()).
+    selfterm_hold: ABLATION, default off. Freeze the Laplacian self term -d_i*E_i for the
+    whole 1 ms sample instead of recomputing it each 0.1 ms sub-step. This reproduces the bug
+    that was present in this module until 2026-11-27 and is kept ONLY so the artefact can be
+    demonstrated through the same code path as the fix, rather than by a second implementation
+    (writing a parallel copy is how the bug survived unnoticed). See
+    docs/node1v2_study_plan.txt section 2, issue A.
+
+    trace_substep: diagnostic. Also return the coupling term and E at EVERY 0.1 ms sub-step of
+    the recorded window, so the sample-and-hold artefact can be shown as real data rather than
+    a schematic. Returns (eeg, trace) where trace is (n_substeps, B, N) for each of the two.
+
     rest_base: parameter set whose resting rate defines S_bar for the centred mode. Default
     None = nominal, i.e. S_bar is a CONSTANT, not a function of the fitted theta: the student
     does not get to move the centring point while fitting, and every teacher is centred at the
@@ -256,6 +267,7 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         return Ed0 + frac_t * (Ed1 - Ed0)               # frac[i, j] -> Ed[b, j, i]
 
     stats = [0.0, 0] if clip_stats else None
+    tr_c, tr_E, tracing = [], [], False
 
     def step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp):
         Ed = delayed(hE)
@@ -267,6 +279,8 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
             # fabricates a ~60 Hz divergence that scales with g -- see DECISIONS.md
             # 2026-11-27 audit and scripts/diagnose_selfterm_hold.py.
             held = (w_n * Ed).sum(2, keepdim=True)
+            if selfterm_hold:            # ablation: freeze the self term for the whole ms
+                held = held - deg * E
         else:   # non_diffusive: neighbours send a firing rate (always >= 0), not a potential
             Ed_rate = vmax / (1 + torch.exp(r * (v0 - Ed)))
             if coupling_mode == "non_diffusive_centred":
@@ -283,7 +297,11 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
                 noise = std_in * torch.randn((B, N, 1), generator=gen, dtype=dtype)
             else:
                 noise = 0.0
-            coupling = held - deg * E if coupling_mode == "laplacian" else held
+            coupling = (held - deg * E if (coupling_mode == "laplacian" and not selfterm_hold)
+                        else held)
+            if tracing:
+                tr_c.append(coupling.detach()[..., 0].clone())
+                tr_E.append(E.detach()[..., 0].clone())
             P_s = vmax / (1 + torch.exp(r * (v0 - (E - I))))
             E_s = vmax / (1 + torch.exp(r * (v0 - c1 * P)))
             I_s = vmax / (1 + torch.exp(r * (v0 - c3 * P)))
@@ -314,12 +332,15 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         P, E, I, Pv, Ev, Iv, hE = step_ms(P, E, I, Pv, Ev, Iv, hE, None)
 
     out = []
+    tracing = trace_substep
     p0, p1 = proto.pulse
     for t in range(proto.T):
         u_amp = amp if p0 <= t < p1 else None
         P, E, I, Pv, Ev, Iv, hE = step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp)
         out.append(S2O_COEF * cy0 * (net.lm_dm @ (E - I))[..., 0] - Y0)     # (B, C)
     eeg = torch.stack(out, dim=-1).view(S, R, C, proto.T)
+    if trace_substep:
+        return eeg, (torch.stack(tr_c), torch.stack(tr_E))
     if clip_stats:
         return eeg, (stats[0] / max(stats[1], 1))
     if return_state:
