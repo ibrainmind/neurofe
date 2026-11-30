@@ -43,7 +43,11 @@ $0.028\,\mu$V). (ii)~Adding a \emph{single} connection improves the best achieva
 on every shared parameter, by $3$--$13\times$ for the excitatory/inhibitory loop gains, and
 turns the two coupling parameters from \emph{unmeasurable in principle} into two of the best
 determined in the model. (iii)~The two ``Euler step'' issues that have been conflated in
-earlier write-ups are different things, and only one of them was ever a bug.
+earlier write-ups are different things, and only one of them was ever a bug. (iv)~Despite
+that, fitting \emph{two} nodes is $233\times$ harder than fitting one --- and the long-running
+``$g$ is biased'' finding turns out to be an \textbf{optimiser failure, not an identifiability
+limit}: of six noise-free subjects, the one whose fit actually converged recovered $g$ to
+$0.8\%$, and the five that did not are $21$--$80\%$ off.
 \end{keybox}
 
 \section{The system}
@@ -144,10 +148,10 @@ simply not active. Nothing is implemented wrongly --- the step is just a step.
 about \emph{how big the step is}. They are independent, and only A was a defect.
 
 \begin{figure}[htbp]\centering
-\includegraphics[width=\linewidth]{figs/fig5_step_size.pdf}
+\includegraphics[width=\linewidth]{figs/fig3_step_size.pdf}
 \caption{Issue B, kept visibly separate from issue A: the same correct scheme integrated at
 $\mathrm{d}t=0.1$\,ms and $0.01$\,ms. The traces agree closely, so at these settings the
-integration step is not a source of error. Produced by \code{fig5\_step\_size()}.}
+integration step is not a source of error. Produced by \code{fig3\_step\_size()}.}
 \label{fig:step}
 \end{figure}
 
@@ -194,10 +198,10 @@ determined, when in fact they have no gradient at all. The analysis code checks 
 explicitly and reports them as unmeasurable instead.
 
 \begin{figure}[htbp]\centering
-\includegraphics[width=\linewidth]{figs/fig3_identifiability.pdf}
+\includegraphics[width=\linewidth]{figs/fig4_identifiability.pdf}
 \caption{Best achievable precision per parameter, one node versus two (log scale; lower is
 better). Hatched bars mark parameters with no gradient at all rather than plotting a
-meaningless pseudo-inverse value. Produced by \code{fig3\_identifiability()}.}
+meaningless pseudo-inverse value. Produced by \code{fig4\_identifiability()}.}
 \label{fig:crb}
 \end{figure}
 
@@ -205,11 +209,25 @@ meaningless pseudo-inverse value. Produced by \code{fig3\_identifiability()}.}
 
 \input{recovery_section}
 
+\section{How this conclusion could be wrong}
+
+\input{adversarial}
+
 \section{What this study does and does not show}
 
 \textbf{It shows} that the simulator defect is real, minimal, reproducible, and now understood;
-that the input clip concealed it; that the two ``step'' issues are distinct; and that a single
-anatomical connection is worth a large amount of identifiability for the loop gains.
+that the input clip concealed it; that the two ``step'' issues are distinct; that a single
+anatomical connection is worth a large amount of identifiability for the loop gains; and --- the
+finding with the most consequence for everything that came before --- that the poor recovery of
+$g$ is an \emph{optimisation} failure rather than an information limit, visible in a noise-free
+two-node system with nine parameters.
+
+That last point reframes a lot of the existing record. A long sequence of network-scale results
+was interpreted as telling us something about what EEG can and cannot reveal about coupling.
+In the smallest system where coupling exists at all, with no noise, no model mismatch, and a
+Cram\'er--Rao bound of $0.75\%$, Adam still misses $g$ by tens of percent for five subjects in
+six. Before any further conclusion is drawn about identifiability at scale, the optimiser
+itself --- initialisation, schedule, restarts, parameterisation --- is the thing to fix.
 
 \textbf{It does not show} anything about real brains. This is a numerical study of an estimator
 on a model, in a setting where the student is \emph{the same equations} as the teacher. That
@@ -226,6 +244,8 @@ exists to remove.
 \toprule
 Plan and rationale & \code{syn\_brain/docs/node1v2\_study\_plan.txt}\\
 Experiments (E1--E4) $\rightarrow$ \code{.npz} & \code{syn\_brain/scripts/node1v2\_study.py}\\
+Held-out prediction (E3b) & \code{syn\_brain/scripts/node1v2\_heldout.py}\\
+Iteration-budget check (E3c) & \code{syn\_brain/scripts/node1v2\_iters.py}\\
 \textbf{All plotting code} & \code{syn\_brain/scripts/node1v2\_figures.py}\\
 This report & \code{syn\_brain/paper/node1v2/report.tex}, built by \code{build.sh}\\
 \bottomrule
@@ -233,14 +253,17 @@ This report & \code{syn\_brain/paper/node1v2/report.tex}, built by \code{build.s
 
 \medskip
 \noindent Each figure is produced by a single named function in the figures module
-(\code{fig1\_mechanism}, \code{fig2\_consequence}, \code{fig3\_identifiability},
-\code{fig4\_recovery}, \code{fig5\_step\_size}), named for the figure it draws. That module
+(\code{fig1\_mechanism}, \code{fig2\_consequence}, \code{fig3\_step\_size},
+\code{fig4\_identifiability}, \code{fig5\_recovery}) --- the function name is the figure
+number, so there is nothing to look up. That module
 computes nothing beyond reshaping: all numbers come from the experiment script, so what was run
 and how it was drawn stay separable.
 
 \begin{verbatim}
 cd <repo root>
 PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_study
+PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_heldout
+PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_iters
 PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.node1v2_figures
 syn_brain/paper/node1v2/build.sh
 \end{verbatim}

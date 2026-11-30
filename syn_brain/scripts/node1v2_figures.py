@@ -123,7 +123,27 @@ def fig2_consequence():
 
 
 # ---------------------------------------------------------------------------- Figure 3
-def fig3_identifiability():
+def fig3_step_size():
+    """The OTHER step issue, kept visibly separate from Figure 1.
+
+    Figure 1 is about which terms are refreshed inside a step. This is about how big the step
+    is: the same (correct) scheme integrated at dt = 0.1 ms and dt = 0.01 ms. Explicit Euler
+    adds anti-damping proportional to dt, so near a weakly damped regime the coarse step can
+    sustain an oscillation that the fine step lets decay. Nothing is implemented wrongly here.
+    """
+    d = np.load(IN / "e4_step.npz")
+    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.3), sharey=True)
+    for k, g in enumerate((1000, 2000)):
+        t = np.arange(len(d[f"g{g}_dt0.1ms"]))
+        ax[k].plot(t, d[f"g{g}_dt0.1ms"], color=BLUE, lw=1.3, ls="-", label="dt = 0.1 ms")
+        ax[k].plot(t, d[f"g{g}_dt0.01ms"], color=ORANGE, lw=1.3, ls="--", label="dt = 0.01 ms")
+        ax[k].set_xlabel("time (ms)"); ax[k].set_title(f"(g = {g})"); _grid(ax[k])
+    ax[0].set_ylabel("EEG (µV)"); ax[0].legend(loc="best")
+    _save(fig, "fig3_step_size")
+
+
+# ---------------------------------------------------------------------------- Figure 4
+def fig4_identifiability():
     """What adding ONE connection does to identifiability.
 
     Cramer-Rao bounds (the best precision any unbiased estimator could reach) per parameter,
@@ -156,11 +176,11 @@ def fig3_identifiability():
     ax.set_ylabel("Cramér–Rao bound\n(relative s.e., %)")
     ax.set_title("best achievable precision, one node vs two")
     ax.legend(loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.02)); _grid(ax)
-    _save(fig, "fig3_identifiability")
+    _save(fig, "fig4_identifiability")
 
 
-# ---------------------------------------------------------------------------- Figure 4
-def fig4_recovery():
+# ---------------------------------------------------------------------------- Figure 5
+def fig5_recovery():
     """Teacher-student recovery, per teacher -- not just a median.
 
     Each dot is one synthetic subject's error on one parameter after fitting. Medians are
@@ -182,37 +202,14 @@ def fig4_recovery():
         ax.set_yscale("log"); ax.set_xticks(x); ax.set_xticklabels(names)
         ax.set_title(title); _grid(ax)
     axes[0].set_ylabel("|relative error| after fitting (%)")
-    axes[0].text(.02, .95, "dots = subjects, bar = median, dotted = 20%",
-                 transform=axes[0].transAxes, fontsize=6.5, color=MUTED, va="top")
-    _save(fig, "fig4_recovery")
-
-
-# ---------------------------------------------------------------------------- Figure 5
-def fig5_step_size():
-    """The OTHER step issue, kept visibly separate from Figure 1.
-
-    Figure 1 is about which terms are refreshed inside a step. This is about how big the step
-    is: the same (correct) scheme integrated at dt = 0.1 ms and dt = 0.01 ms. Explicit Euler
-    adds anti-damping proportional to dt, so near a weakly damped regime the coarse step can
-    sustain an oscillation that the fine step lets decay. Nothing is implemented wrongly here.
-    """
-    d = np.load(IN / "e4_step.npz")
-    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.3), sharey=True)
-    for k, g in enumerate((1000, 2000)):
-        t = np.arange(len(d[f"g{g}_dt0.1ms"]))
-        ax[k].plot(t, d[f"g{g}_dt0.1ms"], color=BLUE, lw=1.3, ls="-", label="dt = 0.1 ms")
-        ax[k].plot(t, d[f"g{g}_dt0.01ms"], color=ORANGE, lw=1.3, ls="--", label="dt = 0.01 ms")
-        ax[k].set_xlabel("time (ms)"); ax[k].set_title(f"(g = {g})"); _grid(ax[k])
-    ax[0].set_ylabel("EEG (µV)"); ax[0].legend(loc="best")
-    _save(fig, "fig5_step_size")
-
+    _save(fig, "fig5_recovery")
 
 def main():
     fig1_mechanism()
     fig2_consequence()
-    fig3_identifiability()
-    fig4_recovery()
-    fig5_step_size()
+    fig3_step_size()
+    fig4_identifiability()
+    fig5_recovery()
 
 
 if __name__ == "__main__":

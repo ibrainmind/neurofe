@@ -1,0 +1,42 @@
+The headline claim of \S4 is that the poor recovery of $g$ is an \emph{optimisation} failure
+rather than an information limit. Here are the two ways that claim is most likely to be wrong,
+and what happened when each was checked.
+
+\paragraph{Risk 1 --- the iteration budget is simply too small.}
+E3 ran 300 Adam iterations. If ten times as many iterations converged the five failed subjects,
+the honest statement would be the far more benign ``300 iterations is not enough'' rather than
+``the optimiser fails''. \emph{Decision rule, fixed before running:} if at 3000 iterations the
+median error on $g$ falls below $5\%$ and the training losses reach the order of $10^{-4}$ that
+the one-node arm achieves, the claim is withdrawn and restated as a budget problem.
+
+\textsc{Result:} \input{risk1_result}
+
+\paragraph{Risk 2 --- the one subject that worked merely started near the answer.}
+Every fit is initialised at the nominal parameters ($z=0$). If subject~t0 recovered $g$ only
+because its true $g$ happened to sit close to nominal, then ``the converged fit recovers $g$''
+is an artefact of initialisation, not evidence about the optimiser. This is answerable from the
+saved arrays with no new run: compare each subject's starting distance $|z^{\text{true}}_g|$
+against its final error.
+
+\begin{center}\small
+\begin{tabular}{lrrrrrr}
+\toprule
+subject & t5 & t3 & t2 & t4 & t1 & t0\\
+\midrule
+start distance $|z^{\text{true}}_g|$ & 0.127 & 0.187 & 0.201 & 0.379 & 0.535 & \textbf{0.648}\\
+final $|$error on $g|$               & 40.9\% & 21.4\% & 80.3\% & 55.8\% & 43.6\% & \textbf{0.8\%}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textsc{Result:} \textbf{refuted, and in the opposite direction.} The subject that recovered $g$
+to $0.8\%$ started \emph{furthest} from the truth of all six --- its true $g$ is $91\%$ above
+nominal. Across subjects, starting distance and final error are uncorrelated (Spearman
+$\rho=-0.14$; with loss, $\rho=-0.03$). Whatever determines success here, it is not proximity of
+the initialisation to the answer.
+
+\paragraph{Two further caveats, not checked.}
+Six subjects is few: the Spearman coefficients quoted in \S4 are indicative, not established,
+and the $233\times$ loss ratio is a ratio of medians over six samples. And this study fixes one
+anatomy, one stimulation site, and one protocol; a different pair of parcels (shorter tract,
+weaker weight) could behave differently, and nothing here establishes that it would not.

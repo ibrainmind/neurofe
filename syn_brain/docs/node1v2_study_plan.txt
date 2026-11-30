@@ -114,6 +114,22 @@ confusing. Both involve the numbers "1 ms" and "0.1 ms", and they are different.
       predictions accurate to 0.1% while loop gains were 10-30% wrong, and that
       distinction is the single most useful thing to carry forward.
 
+  E3b HELD-OUT PREDICTION (added after E3 ran; no re-fitting).
+      Re-simulate the recovered parameters at stimulus amplitudes the fit never
+      saw -- 1500 (inside the training range of 500/1000/2000) and 3000 (1.5x
+      beyond it). This is the "prediction vs parameters" separation the plan
+      requires in E3, done as a separate step so that nothing is re-fitted and
+      the recovered values are reconstructed exactly from the saved arrays.
+
+  E3c ITERATION-BUDGET CHECK (adversarial; added after E3 ran).
+      E3 used 300 Adam iterations. The headline claim -- that poor recovery of g
+      is an OPTIMISER failure, not an information limit -- would be much weaker
+      if 10x the iterations simply fixed it. Re-runs the 2-node arm at 3000
+      iterations, everything else identical. This is the "actually check the top
+      2 risks" requirement in CLAUDE.md, risk 1. Risk 2 (does the one converged
+      subject merely START near the truth, since all fits begin at nominal?) is
+      answered from the saved arrays alone and needs no new run.
+
   E4  INTEGRATION STEP ACCURACY (issue B).
       Re-run a 2-node case at dt = 0.1 ms and dt = 0.01 ms and compare. Where the
       two disagree, the coarse step is the cause, not the model.
@@ -149,6 +165,8 @@ confusing. Both involve the numbers "1 ms" and "0.1 ms", and they are different.
 
   docs/node1v2_study_plan.txt        this plan
   scripts/node1v2_study.py           runs E1-E4, saves results/node1v2/*.npz
+  scripts/node1v2_heldout.py         E3b, reads e3_recovery.npz
+  scripts/node1v2_iters.py           E3c, the 3000-iteration adversarial check
   scripts/node1v2_figures.py         ALL plotting code, one function per figure
   paper/node1v2/report.tex           the report
   paper/node1v2/build.sh             pdflatex wrapper

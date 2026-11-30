@@ -1,2 +1,104 @@
-\emph{[E3 still running at the time of writing; this section is filled by
-\code{node1v2\_fill\_recovery.py} once \code{e3\_recovery.npz} exists.]}
+Six synthetic subjects per arm (parameters drawn $\pm50\%$ around nominal, seeded), fitted by
+the same Adam/log-parameter procedure used throughout the study, \emph{noise-free}: the student
+sees exactly what the teacher produced. In that setting a perfect optimiser would recover the
+truth exactly, so any non-zero error is either a genuine degeneracy or an optimisation failure
+--- and the two are distinguishable.
+
+\begin{table}[htbp]\centering\small
+\caption{Median $|$relative error$|$ after fitting, over six subjects. ``CRB'' is repeated from
+Table~\ref{tab:crb} for orientation only --- it is computed at $0.42\,\mu$V sensor noise while
+these fits are noise-free, so it is \emph{not} a bound on these numbers.}
+\label{tab:recov}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & $a$ & $b$ & $g$ & $c_1$ & $c_2$ & $c_3$ & $c_4$ & $\mu$ & $k$\\
+\midrule
+1 node, error   & 0.4 & 5.5 & --- & 25.9 & 15.0 & 14.9 & 18.9 & --- & 0.1\\
+2 nodes, error  & 1.2 & 1.9 & \textbf{42.2} & 34.7 & 43.6 & 3.9 & 12.3 & 1.0 & 1.0\\
+\midrule
+2 nodes, CRB    & 0.42 & 3.14 & \emph{0.75} & 17.3 & 6.92 & 7.09 & 18.4 & 0.040 & 0.60\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Adding one connection makes the optimisation markedly harder.}
+The one-node fits converge: median final loss $2.0\times10^{-5}$. The two-node fits mostly do
+not: median $4.7\times10^{-3}$, \textbf{233 times worse}, on a problem that has gained exactly
+one connection and two parameters and still has no noise in it. Whatever is hard here is hard
+at the very smallest coupled system, not only at network scale.
+
+\paragraph{The coupling gain is an optimisation failure, not an identifiability limit.}
+This is the clearest result in the study. Per subject, the error on $g$ tracks the final
+training loss almost perfectly:
+
+\begin{center}\small
+\begin{tabular}{lrrrrrr}
+\toprule
+subject & t0 & t5 & t3 & t1 & t4 & t2\\
+\midrule
+final loss & $8.2\!\times\!10^{-5}$ & $9.5\!\times\!10^{-4}$ & $3.2\!\times\!10^{-3}$ &
+             $6.1\!\times\!10^{-3}$ & $1.2\!\times\!10^{-2}$ & $1.1\!\times\!10^{-2}$\\
+error on $g$ & $\mathbf{-0.8\%}$ & $-40.9\%$ & $-21.4\%$ & $+43.6\%$ & $-55.8\%$ & $-80.3\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The single subject whose fit actually converged recovered $g$ to $\mathbf{0.8\%}$.
+The others did not converge, and $g$ is where the residual error lands. Since the data are
+noise-free and $g$ is well determined in principle (Table~\ref{tab:crb}: $0.75\%$), the
+information is plainly there --- the optimiser simply fails to reach it for five subjects out
+of six. The long-running ``$g$ is biased / $g$ is unidentifiable'' thread in this study is, at
+minimum in this minimal system, a statement about Adam rather than about Jansen--Rit.
+
+\paragraph{The rest behaves as the theory predicts.}
+$\mu$ is recovered to $0.1$--$2.0\%$ for every subject regardless of whether the fit converged:
+the delay sets \emph{when} the echo arrives, and that is robust. $c_3c_4$ improves with the
+connection ($13.5\%\rightarrow6.6\%$ on the product), as its $13\times$ better bound predicts.
+$c_1$ and $c_2$ remain individually poor in both arms, as they must --- only their product
+enters the response --- and the product itself degrades ($14.9\%\rightarrow44.3\%$) purely
+because the two-node fits did not converge.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig5_recovery.pdf}
+\caption{Recovery error per subject: each dot is one of the six subjects, the bar is the median, the dotted line marks 20\%. Showing every subject
+matters: the two-node median for $g$ hides one subject at $0.8\%$ and another at $80\%$.
+Produced by \code{fig5\_recovery()}.}
+\label{fig:recov}
+\end{figure}
+
+\subsection*{Prediction versus parameters, kept separate}
+
+Nothing is re-fitted here: the recovered parameters are re-simulated at stimulus amplitudes the
+fit never saw --- $1500$ (inside the training range of $500/1000/2000$) and $3000$ ($1.5\times$
+beyond it). Code: \code{scripts/node1v2\_heldout.py}.
+
+\begin{table}[htbp]\centering\small
+\caption{Median relative r.m.s. error on held-out stimulus amplitudes.}
+\begin{tabular}{lrr}
+\toprule
+ & amplitude 1500 (interpolate) & amplitude 3000 (extrapolate)\\
+\midrule
+1 node  & 3.3\% & 4.3\%\\
+2 nodes & 10.5\% & 10.3\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two things are worth noting. First, \textbf{extrapolating $1.5\times$ beyond the training
+amplitudes costs essentially nothing} ($10.5\%\rightarrow10.3\%$): whatever is wrong with these
+fits is not an over-fitting-to-the-stimulus-range problem.
+
+Second --- and this is the useful part --- the held-out error is \emph{not} uniformly insensitive
+to parameter error. Across the six two-node subjects it tracks the error on $g$ closely
+(Spearman $\rho=+0.89$) and the error on the loop gains barely at all ($c_1$: $+0.09$, $c_2$ and
+$c_3$: $+0.26$, $k$: $+0.09$). With only six subjects these coefficients are indicative rather
+than established, but the direction matches what the 10-node study found and could not explain:
+the loop gains can be tens of percent wrong at very little cost in prediction, because they
+compensate for one another, whereas an error in $g$ shows up directly in the output. If the goal
+is prediction, $c_1$--$c_4$ being poorly recovered is close to harmless; if the goal is a
+mechanistic read-out of excitation--inhibition balance, it is fatal.
+
+Unlike the 10-node result (held-out error $0.12\%$ with $c_1c_2$ off by $29\%$), there is no
+across-the-board dissociation here --- prediction is bad \emph{and} parameters are wrong,
+because the fits did not converge. The one two-node subject that did converge has both: $1.5\%$
+held-out error and $0.8\%$ error on $g$.
