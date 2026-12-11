@@ -1,0 +1,107 @@
+COMPARING COUPLING FORMS INSTEAD OF CHOOSING ONE: PLAN
+========================================================
+
+Status : plan, written 2026-12-11 BEFORE the comparison runs. Branch node1v2_study.
+Why now: the open question from docs/coupling_in_the_literature.txt (2026-11-27) has sat
+         unresolved because choosing a form blindly would have been a guess. It could not have
+         been studied earlier either: until 2026-12-10 every result was at N=2, where the
+         optimiser failure was so dominant that a coupling difference could not have been
+         attributed. At N=10 the pipeline recovers a, mu, k to ~1% and predicts held-out data
+         to ~1.2%, so differences can now be attributed to the coupling rather than the search.
+
+
+1. THE FOUR FORMS, AND WHICH ARE REAL
+--------------------------------------
+
+  laplacian              g * ( sum_k w_jk E_k(t-tau) - d_j E_j(t) )
+                         What neurofe ships and what EVERY result in this study so far used.
+                         Linear in E, unbounded, and it carries a SELF term.
+
+  momi                   g * S( sum_{k!=j} w_jk E_k(t-tau) )
+                         Momi 2023 eq. 11. The sigmoid is the OUTERMOST operation, so the
+                         coupling is bounded in [0, vmax] whatever g does. NO self term.
+                         Implemented 2026-12-11; it did not exist before.
+
+  non_diffusive          g * sum_k w_jk S( E_k(t-tau) )
+                         Sigmoid INSIDE the sum. Not the same as momi: S(sum) != sum(S).
+
+  non_diffusive_centred  as above, minus the resting rate, so rest contributes zero drive.
+
+  NOTE both momi variants are new code. tests/test_diffsim.py must gain a regression test that
+  the four pre-existing modes are bit-identical to before the momi branch was added, otherwise
+  this comparison could be measuring my own edit.
+
+
+2. THE FINDING THAT DICTATES THE DESIGN: g IS NOT THE SAME QUANTITY IN THE TWO FORMS
+--------------------------------------------------------------------------------------
+
+Measured 2026-12-11, N=10, before writing this plan:
+
+  * The Laplacian's coupling is a POTENTIAL (mV). Momi's is a FIRING RATE (0..vmax=5 Hz).
+    The same numerical g means different physical things, so comparing the forms at a common g
+    is meaningless.
+  * At neurofe's nominal g=1000 with the input clip DISABLED, momi's coupling is pinned at
+    exactly vmax=5.0000 with peak-to-peak 0.0000 -- fully saturated, a constant DC drive that
+    baseline correction removes, giving g a gradient of ~1e-11. The saturation is
+    self-reinforcing: large g -> large drive -> large E -> neighbour sum >> v0 -> S locks.
+  * With the clip ON (how the model is actually run) momi's g IS identifiable, and its
+    sensitivity peaks at g ~ 100, falling ~100x by g = 1000:
+        g           1      3     10     30    100    300   1000
+        rms dEEG/dlog g  9e-4  3e-3  9e-3  3e-2  8.8e-1 3e-2  9e-3
+  * For reference the Laplacian at its own nominal g=1000 gives 0.48. So at their RESPECTIVE
+    operating points the two forms are comparable, and momi is marginally better for g
+    (0.88 vs 0.48) -- the opposite of what a same-g comparison would have concluded.
+
+CONSEQUENCE: every arm below is run at each form's OWN calibrated operating point. Any
+comparison at a shared g is reported as a negative control, not as the result.
+
+
+3. PHASES
+----------
+
+  C1  OPERATING POINT PER FORM.  For each of the four forms, scan g and record (i) the
+      coupling's peak-to-peak swing, (ii) rms dEEG/dlog g, (iii) whether the run stays finite
+      with the clip off. Define g* = argmax of the sensitivity. Report the whole curve, not
+      just the argmax, so the reader can see how sharp the optimum is.
+
+  C2  IDENTIFIABILITY PER FORM.  At each form's own g*, compute the full 9-parameter CRB and
+      the Fisher condition number, exactly as scripts/node1v2_study.py does (reusing crb(),
+      including its zero-sensitivity guard). Question: does the coupling form change WHICH
+      parameters are identifiable, or only how well?
+
+  C3  MISSPECIFICATION CROSSOVER -- the one that matters clinically.  Teacher simulated with
+      form A, student fitted with form B, N=10, 16 teachers, all nine parameters, each at its
+      own g*. Cells: (laplacian->laplacian), (laplacian->momi), (momi->momi), (momi->laplacian).
+      Report, SEPARATELY:
+        * held-out prediction error  -- does the wrong form still predict?
+        * recovery of a, mu, k       -- does the wrong form bias the parameters we report?
+      This is the real question. We will never know the brain's true coupling, so what matters
+      is how much the answer moves when the assumed form is wrong.
+
+  C4  (only if C3 shows a large crossover penalty) repeat the better form through the
+      end-to-end procedure of docs/fitting_procedure.txt.
+
+
+4. THRESHOLDS -- FIXED NOW, BEFORE ANY C3 RESULT
+-------------------------------------------------
+
+  * ROBUST TO FORM: a parameter is "robust" iff its median |error| stays <= 10% and its worst
+    subject <= 25% in BOTH matched and mismatched cells. Only robust parameters may be quoted
+    as clinically reportable, because the true form is unknown.
+  * PREDICTION SURVIVES MISSPECIFICATION iff median held-out error in the mismatched cell is
+    <= 3x the matched cell's.
+  * A form is PREFERRED only if it wins on BOTH (a) its own matched-cell identification count
+    and (b) its robustness when it is the wrong assumption. Winning only when correct is not a
+    reason to prefer a form, since we never know we are correct.
+
+  NO form will be declared "more true". This study cannot answer that -- the teacher is one of
+  the forms by construction. It can only answer which is a safer modelling assumption.
+
+
+5. WHAT THIS CANNOT SHOW
+-------------------------
+
+  The teacher is always one of the implemented forms, so the comparison is between two
+  candidate wrongs, not against the brain. The honest external claim is limited to: "if the
+  truth is one of these two, here is the cost of assuming the other." Settling which is right
+  needs real TMS-EEG data, which is the direction docs/fitting_procedure.txt already points at.

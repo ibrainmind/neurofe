@@ -243,9 +243,11 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     does not get to move the centring point while fitting, and every teacher is centred at the
     same reference. Pass a dict to centre on a specific parameter set instead.
     """
-    if coupling_mode not in ("laplacian", "non_diffusive", "non_diffusive_centred"):
-        raise ValueError("coupling_mode must be 'laplacian', 'non_diffusive' or "
-                         f"'non_diffusive_centred', got {coupling_mode!r}")
+    if coupling_mode not in ("laplacian", "non_diffusive", "non_diffusive_centred",
+                             "momi", "momi_centred"):
+        raise ValueError("coupling_mode must be 'laplacian', 'non_diffusive', "
+                         "'non_diffusive_centred', 'momi' or 'momi_centred', got "
+                         f"{coupling_mode!r}")
     S, R, N, C = proto.n_cond, n_trials, net.n, net.c
     B = S * R
     gen = None
@@ -284,6 +286,12 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     # recomputed on every sub-step below, as neurofe does.
     deg = w_n.sum(1).view(-1, 1)
     s_bar = resting_rate(rest_base) if coupling_mode == "non_diffusive_centred" else 0.0
+    if coupling_mode == "momi_centred":
+        _e_rest = resting_state(rest_base)[1]
+        _nbr_rest = _e_rest * deg                      # (N,1): neighbour sum at rest
+        momi_rest = vmax / (1 + torch.exp(r * (v0 - _nbr_rest)))
+    else:
+        momi_rest = 0.0
     d = net.dist / mu                        # (N, N), or (B, N, N) if mu is per-row
     if integer_delays:
         i0 = d.detach().floor().long()
@@ -343,6 +351,20 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
             held = (w_n * Ed).sum(2, keepdim=True)
             if selfterm_hold:            # ablation: freeze the self term for the whole ms
                 held = held - deg * E
+        elif coupling_mode in ("momi", "momi_centred"):
+            # Momi 2023 eq. 11:  conn_j = S( sum_{k != j} a_jk x_k1(t - m_jk) )
+            # The sigmoid is the OUTERMOST operation -- applied to the summed delayed input,
+            # NOT per source. That is not the same as `non_diffusive`, because S is nonlinear:
+            # S(sum) != sum(S). Whatever g and the neighbours do, conn_j is bounded in [0, vmax],
+            # so this coupling cannot run away the way the Laplacian can.
+            nbr = (w_n * Ed).sum(2, keepdim=True)
+            held = vmax / (1 + torch.exp(r * (v0 - nbr)))
+            if coupling_mode == "momi_centred":
+                # At rest the neighbour sum is E_rest * degree, not 0, so the bare form adds a
+                # standing drive that moves the operating point as g changes (Momi absorb this
+                # in their separately fitted mean input p). Subtracting the resting value makes
+                # the coupling transmit only departures from rest, as non_diffusive_centred does.
+                held = held - momi_rest
         else:   # non_diffusive: neighbours send a firing rate (always >= 0), not a potential
             Ed_rate = vmax / (1 + torch.exp(r * (v0 - Ed)))
             if coupling_mode == "non_diffusive_centred":
