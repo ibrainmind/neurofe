@@ -1605,3 +1605,47 @@ simulator makes nearly free. Next: (1b') race LM vs Adam lr 0.03 vs Adam lr 0.00
 subjects, g free, nominal start, plus the trivial fix of returning the best iterate rather than
 the last; (1a') re-run the profile with LM as the inner fit, so the A/B question can actually be
 answered. Gate (unchanged): >= 5 of 6 with |g error| <= 5% and loss <= 1e-4.
+
+### 2026-11-30 (same day, later) -- E3c/E3d resolve it: identifiable but not findable
+
+**E3c: not the iteration budget.** Median |err g| is flat at 42.4% -> 45.8% from iteration 300
+to 1000, against a rule fixed beforehand that required a 2x drop to withdraw the claim. The
+trajectory shows the mechanism: subject t0 reaches <1% on g by iteration ~60 and then drifts
+steadily back out to 12% while its loss barely moves.
+
+**Flaw in E3c, declared rather than buried.** The cosine LR schedule is tied to the total
+iteration count, so the 300- and 1000-iteration runs are not nested -- at iteration 300 the
+1000-run is at 16x the learning rate. The within-run trajectory test is valid; the cross-run
+endpoint comparison is not. **That sensitivity is itself the finding: the recovered value of g
+depends on the iteration budget chosen, through the schedule.** An estimate that moves when an
+optimiser hyper-parameter moves is not being pinned down by the data.
+
+**E3d: not the optimiser class either.** The Fisher IS the Gauss-Newton Hessian, and its
+condition number is 2.4e6 for two nodes against 2.5e5 for one. A good CRB says the information
+is present; it says nothing about how hard it is to extract. Preconditioned, bounded
+trust-region least-squares takes g from 42.2% to 10.3% -- a 4x improvement, but the
+pre-registered rule was 5% (fixable) / 20% (not), so this is **partial and is reported
+unrounded** -- while making six of the other eight parameters worse.
+
+**THE RESULT: no optimiser tried converges at all.** The targets are noise-free and the student
+is the same equations as the teacher, so the global optimum sits at residual exactly 0 and is
+reachable by construction (verified for all six subjects). Every method halts between 5e-4 and
+1.4e-2. Two subjects terminated on scipy's own ftol/xtol criteria at residuals of 5.6e-3 and
+7.9e-3 -- converged, to points that are provably not the optimum. Those are local minima.
+And Adam fits the data ~28x BETTER than either trust-region arm while recovering g 4x WORSE, so
+fit quality and parameter accuracy move in opposite directions across optimisers.
+
+**Decision: the open question is the SEARCH, not the estimator.** The 0.75% CRB describes
+curvature in a neighbourhood of the truth that no optimiser in this study ever enters. Not
+iteration count (E3c), not optimiser class (E3d) -- what is left is initialisation, multi-start
+and global methods. **The restart/ensemble machinery built earlier now looks like the main event
+rather than a workaround, and it should be judged on whether it reaches residuals near zero,
+which is a far sharper test than any parameter-error threshold.** This also means every earlier
+"identifiability" conclusion in this project that rested on a converged-looking fit needs
+rereading as a statement about search, not information.
+
+**Process note.** E3d's own first run capped max_nfev at 60 and every subject hit the cap, so it
+compared two unconverged runs -- the same flaw E3c had just corrected. Re-run at 400 with
+termination status recorded. Separately, Adam's stored loss is normalised by fitting.py while
+the trust-region mse is raw; comparing them directly would have been wrong, so Adam's raw
+residual is recomputed in e3d_compare.npz.
