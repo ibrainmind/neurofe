@@ -1,0 +1,99 @@
+The open question since 27 November was which coupling form to use: neurofe's as-shipped
+Laplacian, or the sigmoid-wrapped form the source paper actually specifies. It is answered here
+by measuring both rather than choosing. Plan and thresholds, fixed beforehand:
+\code{docs/coupling\_comparison\_plan.txt}.
+
+\paragraph{Three things had to be fixed before any comparison meant anything.}
+First, \emph{the paper's form was never implemented}. Momi 2023 eq.~11 is
+$\mathrm{conn}_j = S\!\left(\sum_{k\neq j} w_{jk}E_k(t-\tau_{jk})\right)$ --- the sigmoid is the
+\emph{outermost} operation, so the coupling is bounded whatever $g$ does, and there is no self
+term. That is not \code{non\_diffusive} ($\sum_k w_{jk}S(E_k)$), because $S(\sum)\neq\sum S$.
+It is now implemented, with the four pre-existing modes verified bit-identical so the comparison
+cannot be measuring the edit itself.
+
+Second, \textbf{$g$ is not the same physical quantity in the two forms}: the Laplacian's coupling
+is a potential (mV), Momi's is a firing rate ($0$--$v_{\max}$). At neurofe's nominal $g=1000$
+with the clip disabled, Momi's coupling is pinned at exactly $v_{\max}=5.0000$ with
+peak-to-peak $0.0000$ --- saturated into a constant drive that baseline correction removes,
+giving $g$ a gradient of ${\sim}10^{-11}$. Comparing the forms at a shared $g$ would have
+concluded the paper's model is unusable. Every form is therefore calibrated to its own $g^*$.
+
+Third, a flaw in our own calibration: an unconstrained argmax of sensitivity \emph{chases
+divergence}, because a near-divergent system has enormous derivatives. It selected $g^*=3000$
+for the Laplacian --- an operating point that is not finite once the clip is removed --- and
+reported a CRB on $a$ of $0.001\%$. $g^*$ is now the argmax over operating points that stay
+finite with the clip \emph{off}.
+
+\paragraph{Information available (C2).} At each form's own stable operating point, $N=10$:
+
+\begin{center}\small
+\begin{tabular}{lrrl}
+\toprule
+form & $g^*$ & Fisher cond. & parameters with CRB $\le10\%$\\
+\midrule
+Laplacian (neurofe) & 30  & $\mathbf{2.4\times10^{3}}$ & $a,b,g,c_3,\mu,k$ \quad(6 of 9)\\
+Momi 2023           & 100 & $1.0\times10^{4}$ & \textbf{all nine}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Momi's form resolves $c_1$--$c_4$ ($4.6, 5.7, 1.6, 6.9\%$) where the Laplacian cannot
+($12.1, 11.8\%$). The reason is structural: the Laplacian is \emph{linear} in $E$, so the
+degeneracy in which only the products $c_1c_2$ and $c_3c_4$ enter is exact there --- the one
+non-identifiability in this project that no optimiser could ever have touched. A nonlinearity
+outside the sum breaks it.
+
+\paragraph{What the fits deliver (C3).} Teacher simulated with one form, student fitted with the
+other, $N=10$, 16 teachers, each at its own $g^*$. ($g$ is excluded from mismatched cells: under
+two different forms it is not the same quantity.)
+
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+teacher $\rightarrow$ student & identified & held-out & final loss\\
+\midrule
+Laplacian $\rightarrow$ Laplacian & \textbf{3} ($a,\mu,k$) & \textbf{4.1\%} & $7.6\times10^{-5}$\\
+Momi $\rightarrow$ Momi           & 1 ($k$)        & 30.5\% & $4.0\times10^{-3}$\\
+Laplacian $\rightarrow$ Momi      & 1 ($k$)        & 43.5\% & $1.5\times10^{-2}$\\
+Momi $\rightarrow$ Laplacian      & 2 ($a,k$)      & 48.2\% & $1.0\times10^{-2}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig10_coupling.pdf}
+\caption{(a) Cram\'er--Rao bound per parameter, each form at its own stable operating point.
+(b) Held-out error for every teacher--student combination. More information does not become more
+answers. Produced by \code{fig10\_coupling()}.}
+\end{figure}
+
+\paragraph{Verdicts against the three pre-registered tests.}
+\begin{enumerate}\itemsep1pt
+\item \textbf{Robust to form} (median $\le10\%$ \emph{and} worst $\le25\%$ in all four cells):
+      \textbf{only $k$} passes $4/4$. $a$ passes $2/4$, $\mu$ only $1/4$, and $b,c_1$--$c_4$
+      never. So $k$ is the one parameter reportable without knowing the coupling form.
+\item \textbf{Prediction survives misspecification} ($\le3\times$ the matched cell): \emph{fails}
+      if the truth is the Laplacian and you assume Momi ($4.1\%\rightarrow43.5\%$, $10.6\times$);
+      \emph{passes} the other way ($1.6\times$), though partly because the matched Momi cell is
+      already poor.
+\item \textbf{Preferred form} (must win both when right and when wrong): the \textbf{Laplacian},
+      $3$ vs $1$ identified when correct and $2$ vs $1$ when it is the wrong assumption.
+\end{enumerate}
+
+\paragraph{The tension, and the honest reading.}
+C2 and C3 point opposite ways: Momi's form has \emph{more} information (nine parameters bounded
+under $10\%$ against six) and delivers \emph{fewer} answers (one identified against three, with
+$7\times$ worse held-out error). The explanation is this report's own recurring theme. Momi's
+form is $4\times$ worse conditioned, and its matched fits converge $52\times$ worse
+($4.0\times10^{-3}$ against $7.6\times10^{-5}$). The information is present and the search does
+not reach it --- exactly what \S4--\S5 found for $g$ at two nodes.
+
+That caveat cuts against the verdict, and it should be stated plainly: because the Momi fits do
+not converge, ``Momi is worse'' may be a statement about our optimiser rather than about the
+coupling. Everything in this report says the search is the binding constraint, so the form with
+the better bound and the worse conditioning is precisely the one a better search would favour.
+\textbf{The recommendation is therefore to keep the Laplacian as the working default --- it wins
+every test as run --- while treating Momi's form as the open opportunity, to be re-tested the
+moment the search problem is addressed.} Choosing it now on the strength of its bound would
+repeat the mistake this whole report documents: trusting the Cram\'er--Rao bound as though it
+were an achievable accuracy.

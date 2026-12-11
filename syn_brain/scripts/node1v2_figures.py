@@ -372,6 +372,50 @@ def fig9_localization():
     return True
 
 
+# --------------------------------------------------------------------------- Figure 10
+def fig10_coupling():
+    """Coupling forms: more information does not mean more answers.
+
+    (a) Cramer-Rao bound per parameter, each form at its OWN stable operating point (g is a
+    potential gain in the Laplacian and a rate gain in Momi's form, so a shared g would be
+    meaningless). Momi's sigmoid-outermost form bounds every parameter under 10% -- including
+    c1-c4, which the Laplacian cannot resolve because it is linear in E and only the products
+    c1*c2, c3*c4 enter there.
+    (b) What the fits actually deliver. Despite the better bound, Momi's form is 4x worse
+    conditioned, converges 52x worse, and recovers fewer parameters. The information is there
+    and the search does not reach it -- the same conclusion this report reached for g at N=2.
+    """
+    c = np.load(IN / "coupling_c1c2.npz")
+    names = [str(x) for x in c["names"]]; x = np.arange(len(names)); w = 0.38
+    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.6), gridspec_kw={"width_ratios": [2.3, 1]})
+    for off, m, col, lab in [(-w/2, "laplacian", BLUE, "Laplacian (neurofe), $g^*$=30"),
+                             (+w/2, "momi", ORANGE, "Momi 2023 eq. 11, $g^*$=100")]:
+        v = 100 * c[f"{m}_se"]
+        ax[0].bar(x + off, np.minimum(v, 300), w*0.92, color=col, label=lab,
+                  edgecolor="white", linewidth=0.8)
+    ax[0].axhline(10, color=MUTED, lw=.8, ls=":")
+    ax[0].set_yscale("log"); ax[0].set_xticks(x); ax[0].set_xticklabels(names)
+    ax[0].set_ylabel("Cramér–Rao bound (%)"); ax[0].set_title("(a) information available")
+    ax[0].legend(loc="upper left", fontsize=6.5); _grid(ax[0])
+
+    cells = {(t, s): np.load(IN / f"cross_{t}__{s}.npz")
+             for t in ("laplacian", "momi") for s in ("laplacian", "momi")}
+    labs, vals, cols = [], [], []
+    for (t, s), d in cells.items():
+        labs.append(f"{t[:3]}$\\rightarrow${s[:3]}")
+        vals.append(100 * np.median(d["heldout"]))
+        cols.append(AQUA if t == s else MUTED)
+    ax[1].bar(range(4), vals, 0.66, color=cols, edgecolor="white", linewidth=0.8)
+    ax[1].set_xticks(range(4)); ax[1].set_xticklabels(labs, fontsize=6)
+    ax[1].set_ylabel("held-out error (%)")
+    ax[1].set_title("(b) teacher $\\rightarrow$ student")
+    ax[1].text(.5, .95, "green = matched", transform=ax[1].transAxes, fontsize=6,
+               color=MUTED, ha="center", va="top")
+    _grid(ax[1])
+    _save(fig, "fig10_coupling")
+    return True
+
+
 def main():
     fig1_mechanism()
     fig2_consequence()
@@ -382,6 +426,7 @@ def main():
     fig7_optimiser()
     fig8_scale()
     fig9_localization()
+    fig10_coupling()
 
 
 if __name__ == "__main__":
