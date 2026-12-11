@@ -1763,3 +1763,50 @@ coupling. **Decision: keep the Laplacian as the working default (it wins every t
 treat momi's form as the open opportunity to re-test as soon as the search problem is addressed.**
 Choosing momi now on the strength of its bound would repeat this project's central mistake:
 trusting a Cramer-Rao bound as though it were an achievable accuracy.
+
+### 2026-12-11 -- LOCALISATION: identifiability follows the COIL, not the connectome
+
+Montage tool (scripts/montage.py) + effective radius (scripts/effective_radius.py,
+radius_summary.py). N=100, parameter a, Schaefer-200 sub-network, real leadfield.
+
+**The structural shortcut that makes this cheap.** A region parameter is shared by its member
+nodes, so by the chain rule its Jacobian column is the SUM of the member columns (verified to
+1e-7 in pernode_crb.py). One per-node Jacobian per montage therefore scores EVERY candidate
+partition for free. "How many regions?" is not a modelling choice -- it is a measurement, and it
+is the same question as "where do we stimulate".
+
+**Effective radius, 10 sites spanning SC degree 0.137-1.229 (9x).**
+    peak sensitivity is at the STIMULATED parcel in 10/10 sites -- no exceptions
+    nodes retaining >=10% of peak: min 1, median 1, max 3
+So one coil position buys roughly ONE resolvable region. Not a neighbourhood -- the parcel under
+the coil.
+
+**The hub hypothesis is REFUTED, and inverted.** spearman(SC degree, best off-site sensitivity)
+= -0.50; higher-degree sites are WORSE off-site, not better. Higher degree does spread the tiny
+residual sensitivity slightly more evenly (more nodes above 1%, rho +0.31) but nothing ever
+reaches the 10% bar.
+
+**The decisive dissociation.** The apparent exception (site 27: a node at 69% of peak) is NOT
+network propagation -- that node sits INSIDE the Gaussian stimulus spot and receives 22% of the
+direct drive. Site 63 settles it with matched connectivity: node 71 (SC 0.023, 24% of direct
+drive) reaches 17.6% of peak, while node 61 (SC 0.023 -- identical -- but ~0 direct drive)
+reaches only 2.2%. Same connectivity, 8x less sensitivity, because it is outside the spot.
+**Identifiability follows the stimulus field, essentially not the connectome.**
+
+CONSEQUENCE FOR PROTOCOL DESIGN: montage selection is SPATIAL COVERAGE, not clever
+connectivity-based hub targeting. Targeting ~10 regions means ~10 well-separated coil positions;
+no partition can manufacture information a coil position does not deliver.
+
+**Resolvability vs number of sites (N=100, regions resolvable at CRB<=10%, fisher partition):**
+    1 site -> 2 regions      4 sites -> 8 regions (at 20-region granularity)
+    2 sites -> 3 regions     8 sites -> 15 regions
+Roughly 1-2 regions per site, consistent with the radius result, and NOT accelerating.
+
+**The data-driven partition beats the anatomical one.** Clustering the confusability matrix
+|corr(J_i, J_j)| -- nodes whose Jacobian columns are correlated are indistinguishable FROM THE
+SENSORS -- gives median CRB 2.3% at a 2-region split where spatial clustering gives 134%.
+
+**CAVEAT.** The radius is set by anatomy.site_weights' Gaussian spot (sigma = 10 mm). The
+transferable claim is "the effective radius is the stimulus spot radius"; the specific 10 mm is
+a modelling assumption and a different TMS field model would rescale it. Also still CRB, so it
+bounds what is worth attempting, not what a fit will achieve.
