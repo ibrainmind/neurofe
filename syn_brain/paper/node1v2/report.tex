@@ -271,6 +271,10 @@ equations of the papers it implements (\code{docs/coupling\_in\_the\_literature.
 deliberately untouched here, because reintroducing it would restore the confound this study
 exists to remove.
 
+\section{Conclusion: scale, and what the method can honestly claim}
+
+\input{conclusion}
+
 \section*{Reproducing this, and where the code is}
 
 \begin{tabular}{ll}
@@ -279,6 +283,12 @@ Plan and rationale & \code{syn\_brain/docs/node1v2\_study\_plan.txt}\\
 Experiments (E1--E4) $\rightarrow$ \code{.npz} & \code{syn\_brain/scripts/node1v2\_study.py}\\
 Held-out prediction (E3b) & \code{syn\_brain/scripts/node1v2\_heldout.py}\\
 Iteration-budget check (E3c) & \code{syn\_brain/scripts/node1v2\_iters.py}\\
+Second-order optimiser (E3d) & \code{syn\_brain/scripts/node1v2\_lm.py}\\
+Identifiable-core study & \code{syn\_brain/scripts/core\_study.py}, plan in
+  \code{docs/identifiable\_core\_plan.txt}\\
+Delay-initialised fit & \code{syn\_brain/scripts/mu\_init.py}\\
+Per-node CRB (localisation) & \code{syn\_brain/scripts/pernode\_crb.py}\\
+Recommended procedure & \code{syn\_brain/docs/fitting\_procedure.txt}\\
 \textbf{All plotting code} & \code{syn\_brain/scripts/node1v2\_figures.py}\\
 This report & \code{syn\_brain/paper/node1v2/report.tex}, built by \code{build.sh}\\
 \bottomrule

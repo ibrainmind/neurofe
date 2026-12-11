@@ -306,6 +306,72 @@ def fig7_optimiser():
     return True
 
 
+# ---------------------------------------------------------------------------- Figure 8
+def fig8_scale():
+    """The two-node system was pathological: same 16 teachers, same 9 GLOBAL parameters,
+    only the network changes. Every parameter improves at N=10, and g -- the parameter that
+    drove the whole 'CRB-good-but-backprop-bad' thread -- improves ~28x in the median."""
+    a = np.load(IN / "core_full.npz"); b = np.load(IN / "core_full_N10.npz")
+    names = [str(x) for x in a["names"]]; x = np.arange(len(names)); w = 0.38
+    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.6), gridspec_kw={"width_ratios": [2.4, 1]})
+    for off, d, col, lab in [(-w/2, a, BLUE, "N = 2"), (+w/2, b, ORANGE, "N = 10")]:
+        ax[0].bar(x + off, np.median(100*np.abs(d["err"]), 0), w*0.92, color=col, label=lab,
+                  edgecolor="white", linewidth=0.8)
+    ax[0].axhline(10, color=MUTED, lw=.8, ls=":")
+    ax[0].set_yscale("log"); ax[0].set_xticks(x); ax[0].set_xticklabels(names)
+    ax[0].set_ylabel("median |relative error| (%)")
+    ax[0].set_title("(a) parameter recovery"); ax[0].legend(loc="upper left", fontsize=7)
+    _grid(ax[0])
+    for j, (d, col, lab) in enumerate([(a, BLUE, "N = 2"), (b, ORANGE, "N = 10")]):
+        h = 100 * d["heldout"].mean(1)
+        ax[1].scatter(np.full(len(h), j) + np.linspace(-.16, .16, len(h)), h, s=14, color=col,
+                      edgecolor="white", linewidth=.4, zorder=3)
+        ax[1].hlines(np.median(h), j-.25, j+.25, color=INK, lw=1.6, zorder=4)
+    ax[1].axhline(5, color=MUTED, lw=.8, ls=":")
+    ax[1].text(1.45, 5.6, "5% bar", fontsize=6, color=MUTED, ha="right")
+    ax[1].set_yscale("log"); ax[1].set_xticks([0, 1]); ax[1].set_xticklabels(["N = 2", "N = 10"])
+    ax[1].set_ylabel("held-out error (%)"); ax[1].set_title("(b) generalization")
+    _grid(ax[1])
+    _save(fig, "fig8_scale")
+    return True
+
+
+# ---------------------------------------------------------------------------- Figure 9
+def fig9_localization():
+    """Can 62-channel EEG localise? Only where the coil illuminates -- and moving the coil
+    moves the illumination. Bars are per-node Cramer-Rao bounds; hatched = NO information at
+    all (identically zero Jacobian column), which no optimiser can repair."""
+    one = np.load(IN / "pernode_crb_1site.npz"); three = np.load(IN / "pernode_crb_3site.npz")
+    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.5), sharey=True)
+    cap = 300.0
+    for k, (pname, title) in enumerate([("a", "(a)  per-node $a$"), ("k", "(b)  per-node $k$")]):
+        for off, d, col, lab, sites in [(-0.2, one, BLUE, "1 site (node 0)", {0}),
+                                        (+0.2, three, ORANGE, "3 sites (0, 3, 7)", {0,3,7})]:
+            # The saved guard flags only EXACTLY-zero sensitivity columns as "no information".
+            # Columns at ~1e-13 of the largest are float64 round-off, not signal, and pinv turns
+            # them into absurdly SMALL bounds (k@6 reads 7e-07%, i.e. "perfectly determined").
+            # Apply the same guard on a RELATIVE scale before plotting.
+            labs = [str(x) for x in d["labels"]]
+            idx = [labs.index(f"{pname}@{i}") for i in range(int(d["n_nodes"]))]
+            v = 100 * d["se_pernode"][idx].copy()
+            sens = d["sens_pernode"][idx]
+            v[sens <= 1e-8 * sens.max()] = np.inf
+            xs = np.arange(len(v))
+            fin = np.isfinite(v)
+            ax[k].bar(xs[fin]+off, np.minimum(v[fin], cap), 0.38, color=col,
+                      label=lab if k == 0 else None, edgecolor="white", linewidth=0.6)
+            for xi in xs[~fin]:
+                ax[k].bar(xi+off, cap, 0.38, color="white", edgecolor=col, hatch="///", lw=0.6)
+        ax[k].set_yscale("log"); ax[k].set_xticks(np.arange(10))
+        ax[k].set_xlabel("node"); ax[k].set_title(title); _grid(ax[k])
+    ax[0].set_ylabel("per-node CRB (%)")
+    ax[0].legend(loc="upper left", fontsize=6.5)
+    ax[1].text(0.5, -0.42, "hatched = no information at all (identically zero Jacobian column)",
+               transform=ax[1].transAxes, fontsize=6, color=MUTED, ha="center")
+    _save(fig, "fig9_localization")
+    return True
+
+
 def main():
     fig1_mechanism()
     fig2_consequence()
@@ -314,6 +380,8 @@ def main():
     fig5_recovery()
     fig6_convergence()
     fig7_optimiser()
+    fig8_scale()
+    fig9_localization()
 
 
 if __name__ == "__main__":

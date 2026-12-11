@@ -99,22 +99,68 @@ def resting_rate(base: dict | None = None) -> float:
 def _col(v):
     """Broadcast a parameter against the (B, N, 1) state.
 
-    A scalar (0-dim tensor or python float) is left alone and applies to every row, which is
-    the original behaviour. A 1-D tensor of length B becomes (B, 1, 1), so one run() call can
-    simulate many parameter sets at once -- the batch axis already holds (condition x trial),
-    so a caller fitting several teachers lays them out teacher-major and passes one value per
-    row. This is worth doing because the Euler loop is dispatch-bound: widening the batch 8x
-    costs only ~1.4x the wall-clock (measured), so batching teachers is ~5.6x more throughput.
+    Three layouts, told apart by the NUMBER OF DIMENSIONS, never by the length -- B and N can
+    coincide, so a length-L vector is inherently ambiguous and the caller must say which axis
+    it means:
+
+      0-dim tensor or python float  -> left alone; one global value, the original behaviour.
+      1-D, length B                 -> (B, 1, 1): one value PER BATCH ROW. The batch axis holds
+            (condition x trial), so a caller fitting several teachers lays them out
+            teacher-major and passes one value per row. Worth doing because the Euler loop is
+            dispatch-bound: widening the batch 8x costs only ~1.4x the wall-clock (measured),
+            so batching teachers is ~5.6x more throughput.
+      2-D, (N, 1)                   -> (1, N, 1): one value PER NODE, shared by every batch row.
+            This is what makes a per-node (regional) parameter possible: the JR equations act
+            elementwise on the (B, N, 1) state, exactly as neurofe/models/utils.py Par allows
+            for an ndarray parameter. Needed for localisation -- a global parameter gives a
+            subject-level summary but cannot say WHERE.
+      3-D, (B, N, 1) / (1, N, 1)    -> passed through: per node AND per batch row.
+
+    Backward compatibility: the 0-dim and 1-D branches are the original two lines, so existing
+    scalar and per-batch-row callers take bit-identical code paths.
     """
-    if torch.is_tensor(v) and v.dim() >= 1:
-        return v.reshape(-1, 1, 1)
-    return v
+    if not torch.is_tensor(v):
+        return v
+    if v.dim() == 0:
+        return v
+    if v.dim() == 1:
+        return v.reshape(-1, 1, 1)                      # per batch row (unchanged)
+    if v.dim() == 2:
+        if v.shape[1] != 1:
+            raise ValueError("a 2-D parameter must be per-node with shape (N, 1), got "
+                             f"{tuple(v.shape)}")
+        return v.unsqueeze(0)                           # (N, 1) -> (1, N, 1), per node
+    if v.dim() == 3:
+        return v
+    raise ValueError(f"parameter must have 0-3 dims, got {tuple(v.shape)}")
+
+
+def _is_per_node(v) -> bool:
+    """True if `v` carries a node axis (the (N, 1) or (B, N, 1) layouts of _col)."""
+    return torch.is_tensor(v) and v.dim() >= 2
 
 
 def theta_from_z(z: torch.Tensor, names=PARAM_NAMES, base: dict | None = None) -> dict:
     """theta[name] = base[name] * exp(z[i]); base defaults to the nominal effective values."""
     base = base or NOMINAL_EFF
     return {n: base[n] * torch.exp(z[..., i]) for i, n in enumerate(names)}
+
+
+def per_node(v, dtype=torch.float64) -> torch.Tensor:
+    """Tag a length-N vector as PER NODE, i.e. give it the (N, 1) layout _col() expects.
+
+    Use this rather than passing a bare 1-D tensor: a 1-D tensor means per BATCH ROW, and when
+    B == N the two are indistinguishable by shape alone.
+
+        theta["a"] = ds.per_node(a_values)        # (N,) -> (N, 1), one 'a' per node
+    """
+    t = v if torch.is_tensor(v) else torch.as_tensor(np.asarray(v), dtype=dtype)
+    t = t.to(dtype) if t.dtype != dtype else t
+    if t.dim() == 1:
+        return t.reshape(-1, 1)
+    if t.dim() == 2 and t.shape[1] == 1:
+        return t
+    raise ValueError(f"per_node expects a length-N vector or (N, 1), got {tuple(t.shape)}")
 
 
 def z_from_theta(theta: dict, names=PARAM_NAMES, base: dict | None = None) -> torch.Tensor:
@@ -210,9 +256,25 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     Bg = torch.tensor(FIXED_RAW["B"], dtype=dtype)
     vmax, v0, r = FIXED_RAW["vmax"], FIXED_RAW["v0"], FIXED_RAW["r"]
     cy0 = FIXED_RAW["cy0"]
+    for _n in PARAM_NAMES:                       # catch a mis-shaped per-node vector here,
+        _v = theta[_n]                           # not as a silent broadcast 400 steps later
+        if _is_per_node(_v):
+            _c = _col(_v)
+            if _c.shape[-2] != N or _c.shape[-1] != 1 or _c.shape[0] not in (1, B):
+                raise ValueError(f"per-node parameter {_n!r} has shape {tuple(_v.shape)}; "
+                                 f"expected ({N}, 1) or (1 or {B}, {N}, 1)")
     a, b, g = (_col(theta[n]) for n in ("a", "b", "g"))
     c1, c2, c3, c4 = (_col(theta[n]) for n in ("c1", "c2", "c3", "c4"))
     std_in = _col(theta["std_in"]) * noise_scale
+    if _is_per_node(theta["mu"]):
+        # mu is not a node property: it enters as the PAIRWISE delay dist[i, j] / mu, so a
+        # per-node mu is ambiguous between the sending and the receiving node, and either
+        # reading makes the delay index tensor (B, N, N)-per-row, which the gather below
+        # cannot broadcast against the (B, N, DELAYS_MAX) history buffer. Refuse loudly
+        # rather than silently use row 0.
+        raise NotImplementedError(
+            "per-node 'mu' is not supported: mu sets the pairwise delay dist[i,j]/mu, not a "
+            "node-local rate. Use a scalar or a per-batch-row (1-D) mu.")
     mu, k = _col(theta["mu"]), _col(theta["k"])
     dt = step_size
 

@@ -1,0 +1,152 @@
+THE IDENTIFIABLE CORE: HOW MANY PARAMETERS CAN WE ACTUALLY GET, AND DO THEY GENERALIZE?
+=========================================================================================
+
+Status : plan, 2026-11-30, written BEFORE running. Branch node1v2_study.
+Follows: docs/node1v2_study_plan.txt (E1-E4, E3b-E3d) and its conclusion that the
+         two-node problem is "identifiable but not findable".
+
+
+0. THE REFRAME THIS PLAN ANSWERS
+---------------------------------
+
+William: "to some degree the method overall is working, it matters about how we
+get there, and how many parameters we can identify and generalize, if one or
+two, or three, I think it's a win."
+
+That changes the success criterion. The previous studies asked "can we recover
+the parameter vector?" and kept answering no. The right question is narrower and
+far more useful: WHICH SUBSET is recovered reliably, and does a fit built on that
+subset still predict held-out data? A method that nails three parameters and
+admits it cannot see the other six is a usable method. One that reports nine
+numbers of which six are noise is not.
+
+So this study is not looking for a better optimiser. It is looking for the
+largest honest claim the existing pipeline can support.
+
+
+1. EXPLORATORY vs CONFIRMATORY -- why the seeds change
+-------------------------------------------------------
+
+The candidate core below was read OFF the six teachers of E3 (seeds 0-5). Having
+already seen those numbers, selecting a subset from them and then reporting that
+same subset's accuracy on those same teachers would be circular -- the classic
+way a study talks itself into a result.
+
+So E3's six teachers are treated as EXPLORATORY, used only to nominate the core.
+Every phase below draws SIXTEEN FRESH teachers (seeds 100-115, same +-50% spread)
+and is CONFIRMATORY. The thresholds in section 4 are fixed in this document
+before any of those runs start.
+
+  Candidate core (nominated from E3, 2-node arm, 6/6 subjects within 10%):
+      a, mu, k          median error 1.2%, 1.0%, 1.0%; worst 3.3%, 2.0%, 2.0%
+  Second tier (5/6 within 10%):
+      b, c3             median 1.9%, 3.9%; worst 20.2%, 11.7%
+  Not identifiable (0-3/6):
+      g, c1, c2, c4
+
+
+2. WHAT COULD STILL GO WRONG WITH THE CORE, AND WHICH PHASE TESTS IT
+---------------------------------------------------------------------
+
+  (a) The core looks good only because six subjects is few.      -> P1
+  (b) The core is only recoverable when the OTHER parameters are
+      also free to absorb error. Fix them wrong and the core
+      degrades.  This is the realistic clinical setting: we will
+      never know the true c1..c4.                                -> P3
+  (c) Low-dimensional fits might not suffer the search failure of
+      E3d at all -- 3 parameters is a far better conditioned
+      problem than 9. If so, the fix for everything is "fit
+      fewer things".                                             -> P2
+  (d) Recovering a parameter is not the same as predicting. The
+      10-node study ended with 0.12% prediction and 29% parameter
+      error, so these must be reported separately, always.        -> P4
+
+
+3. PHASES
+----------
+
+  P1  CONFIRMATORY FULL FIT.  16 fresh teachers, 2 nodes, all 9 parameters,
+      identical settings to E3 (Adam, 300 iterations, same window, noise-free).
+      Question: does the core {a, mu, k} hold up out of sample, per subject?
+
+  P2  REDUCED FIT, ORACLE NUISANCE.  Same teachers; fit ONLY the core; hold
+      c1-c4 and g at their TRUE values. This is not a usable method -- it needs
+      the answer -- but it isolates one thing: does dropping from 9 parameters to
+      3 remove the search failure? If the core recovers to ~0% here and badly in
+      P3, the problem is the nuisance parameters, not the core.
+
+  P3  REDUCED FIT, NOMINAL NUISANCE.  Same teachers; fit ONLY the core; hold the
+      nuisance parameters at NOMINAL, i.e. wrong by however much that teacher
+      deviates. THIS IS THE REALISTIC ARM -- it is what a clinical fit would
+      actually do. Expect the core to absorb some of the misspecification; the
+      question is how much.
+
+  P4  GENERALIZATION.  For every arm, re-simulate the recovered parameters at
+      stimulus amplitudes never fitted (1500, and 3000 = 1.5x beyond the training
+      range) and report relative r.m.s. error. No re-fitting.
+
+  P5  SCALE.  Everything above is two nodes, which is not what the project is
+      ultimately about (CLAUDE.md: "scaling to networks of 10-200 nodes"). A core
+      that only holds at N=2 is not worth shipping. So repeat the full and
+      core_nominal arms at N=10.
+      This is a CONTROLLED scale test, not a different experiment: the nine
+      parameters are global rather than per-node, and draw_teacher returns
+      bit-identical values at N=2 and N=10 for the same seed (verified). So the
+      sixteen teachers are the SAME sixteen parameter vectors; only the network
+      around them changes. Cost is mild -- the Euler loop is dispatch-bound, so a
+      batch of 48 conditions takes 4.57 s at N=2 and 5.69 s at N=10, a factor of
+      1.25.
+      PREDICTION, stated before running: more nodes means more delayed echoes
+      arriving at the sensor, so by the E2 argument (one connection sharpened
+      every shared parameter) the core should get BETTER, not worse -- while g
+      may get worse still, since there are now many coupled paths contributing to
+      one global gain.
+
+  P6  EXTENDED CORE.  If the core passes, repeat P3 with {a, b, c3, mu, k} to see
+      whether the second tier can be bought at acceptable cost. Run only if P3
+      passes, because there is no point extending a core that failed.
+
+
+4. THRESHOLDS -- FIXED NOW, BEFORE ANY RESULT
+----------------------------------------------
+
+  A parameter is IDENTIFIED in an arm iff
+      median |relative error| <= 10%   AND   worst subject <= 25%.
+  (Both, because every gate in this project so far has passed on a median while
+  a third of subjects failed.)
+
+  An arm GENERALIZES iff
+      median held-out relative r.m.s. error <= 5% at BOTH held-out amplitudes.
+
+  OVERALL VERDICT:
+      WIN            >= 2 parameters IDENTIFIED in the realistic arm (P3)
+                     AND P3 GENERALIZES.
+                     The same verdict is computed separately at N=10 (P5); the
+                     headline claim is whatever holds at BOTH scales.
+      PARTIAL WIN    >= 2 parameters IDENTIFIED in P3 but P3 does not generalize
+                     (or vice versa) -- report which, and do not round.
+      NO WIN         < 2 parameters IDENTIFIED in P3.
+
+  Note the verdict is tied to P3, the arm that does not get to know the answer.
+  P1 and P2 are diagnostic. A core that only works when the nuisance parameters
+  are already known is not a result.
+
+
+5. WHAT THIS STUDY DOES NOT DO
+-------------------------------
+
+  * No new simulator, no coupling-form change (still open, still William's call).
+  * No claim about real brains -- the student is the same equations as the
+    teacher, so this measures the estimator, not the model.
+  * No multi-start / global search. E3d says that is the open direction, but it
+    is a different study; this one asks what the CURRENT pipeline can honestly
+    claim.
+
+
+6. FILES
+---------
+
+  docs/identifiable_core_plan.txt    this plan
+  scripts/core_study.py              runs P1-P3 + P4, one arm per invocation
+  results/node1v2/core_<arm>.npz     per-arm results
+  paper/node1v2/report.tex           final section + verdict

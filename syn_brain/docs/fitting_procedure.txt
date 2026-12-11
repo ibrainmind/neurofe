@@ -1,0 +1,108 @@
+JR-FIT-v1: A FITTING PROCEDURE FOR JANSEN-RIT PARAMETERS, WITH THE EVIDENCE FOR EACH STEP
+===========================================================================================
+
+Status : draft 2026-11-30, branch node1v2_study. Steps 1-4 are each supported by a measurement
+         below; the END-TO-END validation on a cohort never used for any design choice is the
+         last section and is the only number that should be quoted as the procedure's accuracy.
+
+Why a procedure and not a parameter list. Every previous round of this project asked "which
+parameters are identifiable?" and got an answer that did not survive the next round. The reason,
+established in docs/node1v2_study_plan.txt, is that the limit was never the information in the
+data -- it was the SEARCH. So the useful deliverable is the recipe, and the parameter list is a
+property of the recipe rather than of the model.
+
+
+STEP 1 -- INITIALISE THE DELAY FROM THE DATA, DO NOT LET GRADIENT DESCENT FIND IT
+----------------------------------------------------------------------------------
+  Scan mu on a 1-D grid (25 points over +-0.8 in log-mu) with every other parameter at nominal;
+  start the fit from the grid point of lowest loss. Uses no knowledge of the truth. Costs 25
+  forward simulations -- negligible beside a 300-iteration fit.
+
+  WHY. mu is conduction velocity, so it sets WHEN the delayed echo reaches the sensor. Across
+  these teachers the delay spans 44-110 ms about a nominal 66 ms. An echo that lands one ripple
+  away from the teacher's is itself a local minimum, exactly as in time-delay or phase
+  estimation. Measured on the 1-D loss slice along mu with all else at truth:
+
+      seed 104:  4 local minima    seed 107:  5 local minima    seed 113:  3 local minima
+
+  The truth is always a minimum with loss EXACTLY zero (noise-free, exact model) -- but it is one
+  of several. That is the whole explanation of the bimodality below.
+
+  EVIDENCE IT WORKS. Median |picked - true| = 0.075 in log-mu, against 0.345 if you start at
+  nominal: 4.6x closer, with no truth used.
+
+  FOR REAL TMS-EEG. The delay structure is directly visible in a TEP (characteristic peak
+  latencies). Conduction delay is precisely the parameter that can be read off the signal rather
+  than discovered by backprop, so this step should get easier on real data, not harder.
+
+
+STEP 2 -- FIT ALL NINE PARAMETERS. DO NOT FIX THE ONES YOU CANNOT IDENTIFY.
+----------------------------------------------------------------------------
+  Counter-intuitive, and measured. Pinning the unidentifiable nuisance parameters (g, c1-c4) at
+  nominal makes GENERALIZATION WORSE, because the model then cannot match the data at all --
+  there is an irreducible misspecification floor (verified directly: with nuisance at nominal and
+  the core at its true value, loss is 0.05-0.24 rather than 0).
+
+      gated held-out error, 16 teachers, N=2:
+          fit all 9 (nuisance free)        12.4%
+          fit {a,mu,k}, nuisance nominal   28.1%
+          fit {a,mu,k}, nuisance at TRUTH   0.1%   <- not achievable, shown as the ceiling
+
+  Free nuisance parameters absorb the mismatch even though their own fitted values are
+  meaningless. Report them as nuisance; do not interpret them.
+
+
+STEP 3 -- GATE ON THE FINAL TRAINING LOSS, AND THROW AWAY FITS THAT FAIL IT
+-----------------------------------------------------------------------------
+  Accept a fit iff its final training loss < 1.5e-2 (fixed in scripts/core_study.py as GATE
+  before being applied to any fresh cohort; the loss is normalised per fit by the target's mean
+  square, so it is comparable across cohorts and across N).
+
+  WHY IT WORKS. Fits are bimodal -- they land in the true delay basin and converge to near
+  machine precision, or they land in a spurious one and stop. The training loss, which a
+  clinician HAS, separates the two. On core_nominal, 16 teachers:
+
+      spearman(training loss, held-out error)        +0.79
+      spearman(training loss, |err mu|)              +0.94
+      spearman(training loss, |err a|)               +0.77
+      spearman(training loss, nuisance deviation)    -0.26   <- weak, and the WRONG sign
+
+  That last line is what makes the gate meaningful: it is NOT merely selecting subjects whose
+  parameters happened to start near nominal. It is measuring convergence.
+
+  THE HAZARD IT GUARDS AGAINST. A wrong-basin fit produces a smooth, plausible-looking
+  prediction with moderate loss and completely wrong parameters. It does not announce its
+  failure. Without this gate, those fits are silently reported as results.
+
+
+STEP 4 -- REPORT a, mu, k. TREAT g, c1-c4 AS UNIDENTIFIED.
+------------------------------------------------------------
+  On accepted fits (16 teachers, N=2, all 9 fitted):
+
+      a    median 1.0%   worst  5.6%    IDENTIFIED
+      mu   median 0.9%   worst  3.0%    IDENTIFIED
+      k    median 1.4%   worst  2.3%    IDENTIFIED
+      c3   median 6.7%   worst 60.6%    borderline; passes only in some arms
+      g, c1, c2, c4                     NOT identified in any arm
+
+  c1,c2 and c3,c4 are structurally near-degenerate (in the linear regime only the products
+  c1*c2 and c3*c4 enter), which no optimiser can repair. g is discussed at length in
+  docs/node1v2_study_plan.txt.
+
+
+WHAT THE PROCEDURE DOES NOT GIVE YOU
+--------------------------------------
+  The nine parameters are GLOBAL -- one value for the whole brain, inherited from neurofe's
+  shipped defaults (Par(135), Par(100), ... are scalars). So this is a subject-level summary and
+  cannot localise: it cannot say which region is abnormal. neurofe does support per-node
+  parameters in principle (Par accepts ndarray; the JR equations act elementwise on an
+  (n_nodes,1) state). Whether 62-channel EEG can actually resolve per-node parameters is being
+  tested separately via a per-node Cramer-Rao bound -- if the bound says no, no fitting procedure
+  can rescue it.
+
+
+END-TO-END VALIDATION (the only number to quote)
+--------------------------------------------------
+  Steps 1-4 applied to a cohort of 16 teachers (seeds 200-215) used for no design choice
+  whatsoever, at N=2 and N=10.
+  [pending -- filled in when the runs land]

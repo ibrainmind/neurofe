@@ -1,0 +1,135 @@
+\subsection*{The two-node system was pathological}
+
+Every pessimistic conclusion in \S2--\S5 was measured at $N=2$. Repeating the identical
+experiment at $N=10$ --- same sixteen teachers, same nine \emph{global} parameters,
+\code{draw\_teacher} returning bit-identical values at both scales, so only the network changes
+--- reverses most of them.
+
+\begin{table}[htbp]\centering\small
+\caption{Median / worst $|$relative error$|$ over 16 teachers, all nine parameters fitted.}
+\label{tab:scale}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & $a$ & $b$ & $g$ & $c_1$ & $c_2$ & $c_3$ & $c_4$ & $\mu$ & $k$\\
+\midrule
+$N=2$  median & 2.4 & 33.2 & \textbf{44.7} & 43.5 & 56.0 & 12.3 & 27.9 & 2.2 & 2.3\\
+$N=10$ median & 0.1 & 2.5 & \textbf{1.6} & 9.8 & 11.6 & 7.9 & 8.2 & 0.1 & 0.0\\
+\midrule
+\multicolumn{10}{l}{held-out error: $N=2$ \textbf{18.74\%} $\rightarrow$ $N=10$ \textbf{1.19\%}}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every parameter improves and held-out prediction improves $16\times$. Most striking, $g$ ---
+the parameter behind the entire ``CRB-good-but-backprop-bad'' thread of this project, at
+$44.7\%$ median error at two nodes --- recovers to $\mathbf{1.6\%}$ at ten. The mechanism is the
+one \S3 established at a single connection: each extra node returns another delayed echo, and
+every echo adds information. We were studying the hardest case and mistaking it for the
+general one.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig8_scale.pdf}
+\caption{(a) Median recovery error per parameter at $N=2$ versus $N=10$; dotted line is the
+pre-registered $10\%$ bar. (b) Held-out prediction error per teacher. Produced by
+\code{fig8\_scale()}.}
+\end{figure}
+
+\subsection*{Verdict against the pre-registered rule}
+
+The plan fixed: \emph{WIN iff $\ge2$ parameters are IDENTIFIED (median $\le10\%$ AND worst
+$\le25\%$) in the realistic arm, AND that arm GENERALIZES (held-out $\le5\%$ at both
+amplitudes).} On the realistic arm (\code{core\_nominal}) at $N=10$, on a cohort of sixteen
+teachers used for no design choice whatsoever (seeds 200--215), \emph{ungated}:
+
+\begin{center}\small
+\begin{tabular}{lrrl}
+\toprule
+ & median & worst & \\
+\midrule
+$a$   & 1.5\% & 18.8\% & IDENTIFIED\\
+$\mu$ & 0.9\% & 4.2\%  & IDENTIFIED\\
+$k$   & 0.8\% & 10.8\% & IDENTIFIED\\
+\midrule
+held-out & \multicolumn{2}{l}{17.3\% / 17.0\%} & does NOT generalize\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Three parameters identified, generalization failed: PARTIAL WIN} by the rule as
+written, and it is reported unrounded.
+
+\paragraph{A design error in the plan, flagged rather than quietly fixed.}
+The plan tied the verdict to \code{core\_nominal} because the alternative, \code{core\_oracle},
+is handed the true nuisance values. But the \code{full} arm --- fit all nine parameters freely
+from nominal --- is handed nothing either. It is equally realistic, and it is better: at $N=10$
+it identifies $a$ and $k$ ungated and \textbf{generalizes at $1.19\%$}, and under the quality
+gate (which accepts $15/16$ fits, so it is doing almost no work) it identifies $a$, $\mu$ and
+$k$ and generalizes at $1.15\%$. Nominating \code{core\_nominal} as ``the realistic arm''
+presumed the reduced fit would be the method; the measurement says otherwise. So:
+
+\begin{quote}
+\textbf{At realistic network scale, fitting all nine parameters recovers $a$, $\mu$ and $k$ to
+$\mathbf{\sim\!1\%}$ and predicts held-out stimulus amplitudes to $\mathbf{\sim\!1.2\%}$.}
+\end{quote}
+
+That meets the three-parameter bar --- but via an arm the plan did not nominate, which is stated
+here so the reader can discount it as they see fit.
+
+\paragraph{Why pinning the unidentifiable parameters is the wrong instinct.}
+\code{core\_nominal} identifies the same three parameters yet does not generalize ($17\%$ versus
+$1.2\%$), because freezing $g, c_1$--$c_4$ at nominal leaves an irreducible misspecification
+floor: the model then cannot reproduce the data at all. Free nuisance parameters absorb the
+mismatch even though their own fitted values are meaningless. \textbf{Fit everything; interpret
+little.}
+
+\subsection*{Localisation: the limit is the coil, not the model}
+
+The nine parameters are \emph{global} --- one value per brain, inherited from neurofe's shipped
+defaults. That is a subject-level summary and cannot say \emph{where} an abnormality is. Making
+them per-node is supported by neurofe in principle and now by \code{core/diffsim.py} too; the
+prior question is whether 62-channel EEG contains the information at all. That is a
+Cram\'er--Rao question, answerable before any fitting.
+
+\begin{table}[htbp]\centering\small
+\caption{Per-node CRB, $N=10$. ``Can the data tell node 3's parameter from node 7's?''}
+\label{tab:local}
+\begin{tabular}{lrr}
+\toprule
+ & 1 site (node 0) & 3 sites (0, 3, 7)\\
+\midrule
+$a$ @ node 3 & 3.38\% & \textbf{0.199\%}\\
+$a$ @ node 7 & 18.5\% & \textbf{0.315\%}\\
+contrast $(a@3-a@7)$ & 18.8\% & \textbf{0.373\%}\\
+$k$ @ nodes 3, 7 & $\infty$, $\infty$ & \textbf{0.194\%, 0.298\%}\\
+\midrule
+global $a$ (for scale) & 0.493\% & 0.149\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With one coil position, $k$ is \emph{structurally unmeasurable} at all nine unstimulated nodes:
+the stimulus mask is zero there, so the Jacobian column is identically zero. That is not a hard
+optimisation problem --- there is no information, and no optimiser, prior or recording length
+can manufacture it. Localising $a$ also fails: the $a@3$ versus $a@7$ contrast is bounded at
+$18.8\%$.
+
+\textbf{Moving the coil moves the illumination, and that fixes it.} Stimulating three sites
+takes $k@3$ and $k@7$ from $\infty$ to $0.19\%$ and $0.30\%$, and sharpens the $a$ contrast
+$50\times$, to $0.373\%$. The gain is not merely ``more data'': the \emph{global} bound improves
+only $3.3\times$ over the same three-fold increase in recording, while the localisation contrast
+improves $50\times$. It is the illumination that matters, not the volume.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig9_localization.pdf}
+\caption{Per-node Cram\'er--Rao bounds at $N=10$, one stimulation site versus three. Hatched
+bars mark parameters with no information at all. $k$ is measurable only where the coil is ---
+which is why moving it is the whole answer to localisation. Produced by
+\code{fig9\_localization()}.}
+\end{figure}
+
+\paragraph{The practical consequence.} A regional read-out of Jansen--Rit parameters is
+reachable, but it is a \emph{multi-site protocol design} problem, not a fitting problem. Each
+stimulation site makes its own neighbourhood identifiable; tiling the targets tiles the
+identifiable region. This is a stronger reason to run multi-target TMS--EEG than ``more data is
+better'', and it is testable before collecting anything, by computing this bound for a proposed
+montage.

@@ -1649,3 +1649,68 @@ compared two unconverged runs -- the same flaw E3c had just corrected. Re-run at
 termination status recorded. Separately, Adam's stored loss is normalised by fitting.py while
 the trust-region mse is raw; comparing them directly would have been wrong, so Adam's raw
 residual is recomputed in e3d_compare.npz.
+
+### 2026-12-11 -- FINAL: the two-node system was pathological; scale reverses the pessimism
+
+**The headline reversal.** Every negative conclusion in this line of work was measured at N=2.
+Repeating it at N=10 -- same 16 teachers, same 9 GLOBAL parameters, draw_teacher bit-identical
+at both scales so only the network changes -- improves every parameter and improves held-out
+prediction 16x (18.74% -> 1.19%). **g, the parameter behind the entire
+"CRB-good-but-backprop-bad" thread, goes from 44.7% to 1.6% median error.** The mechanism is the
+one E2 established at a single connection: each extra node returns another delayed echo and
+every echo adds information. We were studying the hardest case and mistaking it for the general
+one. Any earlier conclusion in this project stated without an N qualifier should be re-read.
+
+**Verdict (pre-registered).** WIN required >=2 params IDENTIFIED in the realistic arm AND that
+arm GENERALIZING. On core_nominal at N=10, fresh cohort (seeds 200-215, used for no design
+choice), ungated: a 1.5%/18.8%, mu 0.9%/4.2%, k 0.8%/10.8% -- three IDENTIFIED -- but held-out
+17.3%, so **PARTIAL WIN**, reported unrounded.
+
+**Declared design error in that plan.** It tied the verdict to core_nominal because core_oracle
+is handed the truth. But the `full` arm (all 9 fitted freely from nominal) is handed nothing
+either -- equally realistic, and better: at N=10 it identifies a and k ungated and GENERALIZES
+at 1.19%; gated (15/16 accepted, so the gate does almost nothing) it identifies a, mu, k and
+generalizes at 1.15%. Flagged rather than silently switching arms.
+
+**Fit everything; interpret little.** Pinning the unidentifiable parameters at nominal gives the
+same three identified parameters but destroys generalization (17% vs 1.2%), because it leaves an
+irreducible misspecification floor. Free nuisance absorbs the mismatch even though its own
+fitted values are meaningless.
+
+**LOCALISATION -- the limit is the coil, not the model.** With one stimulation site, k is
+STRUCTURALLY unmeasurable at all 9 unstimulated nodes (stimulus mask zero => identically zero
+Jacobian column; no optimiser or prior can manufacture information that is absent), and the
+a@3-vs-a@7 contrast is bounded at 18.8%. Stimulating THREE sites takes k@3, k@7 from inf to
+0.194%, 0.298% and sharpens the a contrast 50x to 0.373%. The global bound improves only 3.3x
+over the same 3x more recording, so this is illumination, not data volume. **A regional read-out
+is reachable, but it is a multi-site PROTOCOL DESIGN problem, not a fitting problem -- and it is
+testable before collecting anything by computing this bound for a proposed montage.**
+
+**Corrections made to my own earlier claims this session** (all independently re-verified):
+ - "fits are bimodal, converge to machine precision or fail" -- WRONG. core_full's losses are a
+   smooth ~3-decade continuum; its best fit is 11 orders ABOVE machine precision. Only the
+   oracle arm (handed the truth) has a genuine exact-convergence cluster.
+ - "3-5 local minima along mu" -- WRONG, a pure grid artifact: 3 minima at 13 grid points, 4 at
+   25, 77 at 201.
+ - "the mechanism is echo misalignment" -- WRONG by ~60x. Minima spacing is 1.26 ms of delay;
+   the evoked response period is 75 ms. The real cause: the delay history buffer is 1 ms and is
+   read by LINEAR interpolation, which is kinked at every integer crossing, so sweeping mu drags
+   the gradient across those kinks. Smoothed, the mu landscape has ZERO interior local minima --
+   a single bowl with its minimum exactly at the truth. integer_delays=True removes the ripple
+   but makes the loss piecewise constant (73/80 adjacent mu values bit-identical), i.e. no
+   gradient. The fix is smoother (cubic) delay interpolation. This is a simulator-level defect
+   in the same family as the 2026-11-27 sample-and-hold bug -- both from the 1 ms delay buffer.
+ - GATE=1.5e-2 was NOT pre-registered as claimed: its value is the median final loss of the very
+   confirmatory cohort it then selects on. It does survive its first out-of-sample test for
+   parameter accuracy (fresh cohort: 3 identified), but it never fixes generalization at N=2,
+   and in-sample gated numbers should not have been quoted as results.
+ - The per-node CRB guard catches only EXACTLY zero sensitivity; columns at ~1e-13 of the
+   largest are float64 round-off and pinv turns them into absurdly SMALL bounds (k@6 reads
+   7e-07%, i.e. "perfectly determined"). Figures now apply the guard on a RELATIVE scale.
+
+**mu-initialisation** (1-D scan before fitting, no truth used) lands 4.6x closer than nominal and
+at N=2 converts 1 identified parameter into 3 (a, mu, k) ungated, held-out 18.7% -> 13.0%. At
+N=10 it is roughly neutral -- it is a fix for the small-network pathology, not needed at scale.
+
+**Still open, still William's call:** the coupling-form question (neurofe's coupling does not
+match the equations of the papers it implements).

@@ -146,6 +146,108 @@ def test_batched_parameters_match_separate_runs():
     np.testing.assert_allclose(sep, bat, rtol=1e-9, atol=1e-12)
 
 
+def _pernode_setup(n_nodes=10):
+    anat = load_anatomy(n_nodes)
+    net = ds.Net.from_anatomy(anat)
+    ki = site_weights(anat, centre=2)[:, 0][None, :]
+    proto = ds.Protocol(ki=ki, amp=np.array([AMP]), pulse=PULSE, T=T, warmup_ms=50)
+    theta = {n: torch.tensor(float(ds.NOMINAL_EFF[n]), dtype=torch.float64)
+             for n in ds.PARAM_NAMES}
+    return net, proto, theta
+
+
+def test_per_node_uniform_matches_scalar_bit_for_bit():
+    """(i) A per-node vector whose entries are all equal must give EXACTLY the scalar answer.
+
+    This is the backward-compatibility guarantee for the per-node extension, and it is asserted
+    bit-for-bit (not allclose) on purpose. The whole point of a per-node parameter is that the
+    JR equations already act elementwise on the (B, N, 1) state, so broadcasting a (1, N, 1)
+    constant must hit the same arithmetic as broadcasting a 0-dim one -- if it does not, the
+    node axis has been wired to the wrong place and every per-node CRB built on it is wrong.
+    Parameters are checked one at a time so a failure names the culprit.
+    """
+    net, proto, theta = _pernode_setup()
+    with torch.no_grad():
+        ref = ds.run(theta, net, proto, noise_scale=0.0)
+    for name in ds.PARAM_NAMES:
+        if name == "mu":
+            continue                       # pairwise delay, not a node property -- see below
+        th = dict(theta)
+        th[name] = ds.per_node(np.full(net.n, float(ds.NOMINAL_EFF[name])))
+        assert th[name].shape == (net.n, 1)
+        with torch.no_grad():
+            got = ds.run(th, net, proto, noise_scale=0.0)
+        assert torch.equal(got, ref), (
+            f"uniform per-node {name!r} changed the output; max |diff| = "
+            f"{float((got - ref).abs().max()):.3e}")
+
+
+def test_per_node_differing_entries_change_the_dynamics():
+    """(ii) Differing entries must actually drive the nodes differently.
+
+    "The EEG moved" is weak evidence on its own: the EEG is a leadfield mixture, so a bug that
+    applied node 0's value to all N nodes would move it too. Two checks instead.
+
+    1. DECOUPLED (g = 0), where the right answer is exact. Perturbing only node 3's 'a' must
+       change node 3's state and leave every other node BIT-IDENTICAL -- with no coupling
+       there is no path by which it could legitimately reach them. A value broadcast to the
+       wrong axis fails this immediately rather than by a tolerance.
+    2. COUPLED (nominal g), the realistic case: the perturbation does spread through the
+       network within the window, so the claim is the weaker, still-falsifiable one that the
+       EEG changes and node 3 is the largest mover.
+    """
+    net, proto, theta = _pernode_setup()
+    a_vec = np.full(net.n, float(ds.NOMINAL_EFF["a"]))
+    a_vec[3] *= 1.3
+
+    th0 = dict(theta, g=torch.tensor(0.0, dtype=torch.float64))
+    with torch.no_grad():
+        _, (x_u0, _) = ds.run(th0, net, proto, noise_scale=0.0, return_state=True)
+        _, (x_p0, _) = ds.run(dict(th0, a=ds.per_node(a_vec)), net, proto,
+                              noise_scale=0.0, return_state=True)
+    E_u, E_p = x_u0[1][0, :, 0], x_p0[1][0, :, 0]           # E per node, (N,)
+    assert float((E_p[3] - E_u[3]).abs()) > 1e-6, "node 3's own state did not respond to its 'a'"
+    keep = [i for i in range(net.n) if i != 3]
+    assert torch.equal(E_p[keep], E_u[keep]), (
+        "with g=0 the perturbation leaked to other nodes: max |dE| = "
+        f"{float((E_p[keep] - E_u[keep]).abs().max()):.3e}")
+
+    with torch.no_grad():
+        eeg_u, (x_u, _) = ds.run(theta, net, proto, noise_scale=0.0, return_state=True)
+        eeg_p, (x_p, _) = ds.run(dict(theta, a=ds.per_node(a_vec)), net, proto,
+                                 noise_scale=0.0, return_state=True)
+    assert not torch.equal(eeg_p, eeg_u), "a differing per-node 'a' left the EEG untouched"
+    assert float((eeg_p - eeg_u).abs().max()) > 1e-6
+    dE = (x_p[1] - x_u[1]).abs()[0, :, 0]                   # |dE| per node, (N,)
+    assert int(dE.argmax()) == 3, f"node 3 was not the largest mover: |dE| = {dE.tolist()}"
+
+
+def test_per_node_rejects_ambiguous_and_unsupported_shapes():
+    """A length-N 1-D tensor still means PER BATCH ROW, and mu refuses to go per-node.
+
+    B and N can coincide, so shape alone cannot disambiguate; the contract is that only the
+    (N, 1) layout means per node. And mu enters as the pairwise delay dist[i,j]/mu, so a
+    per-node mu has no well-defined meaning -- it must raise, not silently use row 0.
+    """
+    import pytest
+    net, proto, theta = _pernode_setup()
+    with pytest.raises(NotImplementedError):
+        ds.run(dict(theta, mu=ds.per_node(np.full(net.n, float(ds.NOMINAL_EFF["mu"])))),
+               net, proto, noise_scale=0.0)
+    with pytest.raises(ValueError):                   # wrong node count
+        ds.run(dict(theta, a=ds.per_node(np.full(net.n + 1, float(ds.NOMINAL_EFF["a"])))),
+               net, proto, noise_scale=0.0)
+
+    # B = 1 here, so a 1-D length-1 tensor is the legacy per-batch-row path and must still work
+    # and still equal the scalar run.
+    with torch.no_grad():
+        ref = ds.run(theta, net, proto, noise_scale=0.0)
+        row = ds.run(dict(theta, a=torch.tensor([float(ds.NOMINAL_EFF["a"])],
+                                                dtype=torch.float64)),
+                     net, proto, noise_scale=0.0)
+    np.testing.assert_allclose(row.numpy(), ref.numpy(), rtol=1e-9, atol=1e-12)
+
+
 def test_batched_fit_matches_separate_fits():
     """n_fits>1 must reproduce the same optimisation trajectory as fitting one at a time."""
     from syn_brain.core.fitting import fit
