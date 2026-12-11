@@ -1,0 +1,163 @@
+NEUROFE TOWARDS A USABLE TOOL -- WHAT CAN BE DONE NOW, BEFORE PD/AD DATA
+=========================================================================
+Written 2026-12-01 after node1v2 E3c. Owner: William. Status: proposal.
+
+Context. No PD/AD cohort data yet; collaborators are being approached. Ye's validation
+(TMS-EEG + SEEG/CCEP) found two generalization failures: late components are not predicted
+after an early-window fit, and fitted parameters do not transfer to a held-out stimulation
+site (held-out r = 0.08-0.18 vs in-sample 0.73-0.78). Our synthetic record says:
+  * matched model, corrected simulator: held-out sites predicted to 0.11% (rel. RMSE)
+    -> joint fitting across sites is not broken in itself;
+  * even matched and noise-free, the optimiser misses coupling g by ~45% at 2 nodes
+    and STALLS there (E3c) -> the fitting algorithm itself is a defect we own;
+  * prediction and parameters separate: good predictions with loop gains 10-30% off
+    -> fine for prediction, a problem for reading parameters as biomarkers.
+
+The goal of everything below: turn neurofe from "fits well in-sample" into a tool that
+(1) fits reliably, (2) reports honestly how far it can be trusted, and (3) has been shown to
+generalise -- or shown exactly why not -- before anyone uses it on patients.
+
+
+STEP 1 -- FIX THE OPTIMISER AT TWO NODES          (estimate: 1 week, hard stop at 2)
+-----------------------------------------------------------------------------------
+
+WHAT THE PROBLEM IS
+  Two Jansen-Rit nodes, one real tract (Schaefer 0 <-> 199), noise-free synthetic data,
+  nine parameters. The information analysis says g should be recoverable to 0.75%
+  (CRB). Adam, started at nominal values, gives:
+     g error at start (nominal)      27% median
+     g error after 300 iterations    42%
+     g error after 1000 iterations   46%    (E3c: frozen from ~iteration 100)
+  Final losses 1e-3 to 2e-2, vs ~1e-5 for one node. The one subject that converged got g
+  to 0.8%. So the information is there; the search does not reach it, and more iterations
+  do not help. The optimiser is converging to the wrong place, and fitting makes g WORSE
+  than not fitting it.
+
+WHY IT MATTERS (and why it comes first)
+  * Held-out error tracks g error (Spearman +0.89). So the g failure is not only an
+    interpretation problem -- it directly costs prediction, i.e. generalization.
+  * Every real-data fit (Ye's included) uses this kind of local gradient search. Until we
+    know the fitter can find the right answer when one exists, any real-data failure is
+    ambiguous: wrong model, or right model badly fitted? Step 2 cannot separate those.
+  * It is the cheapest place to fix it: 2 nodes, 8 s/iteration, nothing else moving.
+    At 10-200 nodes the same failure is slower to diagnose and harder to see.
+
+WHAT WE DO (in order; each sub-step is a small script + one batched run)
+  1a  Map the loss landscape along g ("profile likelihood").           ~1 day
+      For each of the 6 subjects, FIX g at ~9 values (0.5x-2x truth) and fit the other 8
+      parameters. Plot best loss vs g. This tells us WHICH fix is needed:
+        - a second, separate valley at the wrong g  -> multi-start / global search (1b, 1c)
+        - one long curved valley (g traded against c1-c4 or k)
+                                                      -> staged fitting / conditioning (1d)
+        - lowest loss is NOT at the true g             -> not the optimiser; it is
+          identifiability or a simulator issue, and the "optimiser failure" claim is wrong.
+      This is the most important run in step 1: it chooses between the others, and it is
+      the adversarial check of our own claim. Needs per-fit g in `base` (small code change,
+      diffsim already takes per-row parameters).
+  1b  Multi-start from the prior.                                        ~1 day
+      16 starts per subject drawn from the teacher prior instead of all at nominal; keep the
+      lowest training loss. Batched, so ~3 h compute.
+  1c  Derivative-free global search as a reference (CMA-ES, `cma` package). ~1 day
+      Forward simulations only, no backprop; a population of ~20 runs as one batch.
+      Not proposed as the production fitter -- it answers "what does a good search
+      achieve here?", which is the target for 1b/1d.
+  1d  Only if 1a shows a curved valley: staged fitting                   ~1 day
+      (fit node-local parameters with g held, then free g; or the reverse), then an
+      L-BFGS polish from the best Adam point.
+  1e  Confirm at 10 nodes with the winning recipe on the 8 benchmark teachers;
+      write up (report + DECISIONS entry).                               ~1 day
+
+UPDATE 2026-12-01 after 1a (see DECISIONS.md): Adam does not reliably DESCEND on this
+  problem -- from the true values with g 15% off, it raises the loss in most fits and sends
+  c1/c2 to +-80..1300%. 1b/1c are replaced by:
+  1b' race Levenberg-Marquardt (scipy.optimize.least_squares, batched finite-difference
+      Jacobian) vs Adam lr 0.03 vs Adam lr 0.003, g free, nominal start; also return the
+      best iterate instead of the last.                                     ~1-2 days
+  1a' re-run the g profile with LM as the inner fit, so the separate-valley vs
+      trade-off question gets a real answer.                                ~0.5 day
+  Multi-start and CMA-ES stay available if LM is not enough. Timeline unchanged (1 week).
+
+GATE (fixed now, before results)
+  PASS: >= 5 of 6 subjects reach |g error| <= 5% and final loss <= 1e-4, with the recipe
+  costing <= 10x E3's compute. Then 10 nodes must not be worse than the current benchmark.
+  FAIL after 2 weeks: stop, record it as a known limitation of gradient fitting, and move
+  to step 2 anyway with the best recipe found. (Fallback for later: amortised inference
+  with `sbi`, which sidesteps local search altogether -- weeks, not days.)
+
+DELIVERABLE
+  A fitting recipe (initialisation + search + selection) that becomes the DEFAULT in
+  neurofe's JansenRit.fit, not just in syn_brain.
+
+CALENDAR (realistic)
+  Day 1    1a code + run (runs during the afternoon/overnight)
+  Day 2-3  1b and 1c in parallel (104 cores; watch memory-bandwidth contention -- the
+           2026-11-28 profiling saw 8 parallel processes double per-iteration time)
+  Day 4    1d if 1a calls for it, otherwise choose the recipe
+  Day 5    10-node confirmation + report
+  Risk: 1a shows the minimum is not at the true g -> the week instead goes to finding out
+  why (that would be a bigger, more important finding).
+
+
+STEP 2 -- REPRODUCE YE'S TESTS ON SYNTHETIC DATA, THEN BREAK THE MODEL ONE WAY AT A TIME
+-------------------------------------------------------------------------------------------
+  (~2-3 weeks)
+  * Implement Ye's two protocols exactly: fit -50..+150 ms then free-run; leave one
+    stimulation site out. Report Ye's metrics (per-channel Pearson, GMFA), not rel. RMSE.
+  * Matched teacher = student first: this is the ceiling.
+  * Then one misspecification at a time in the TEACHER only:
+      - region-specific excitability (student still shares parameters)
+      - SEEG bipolar current injection (student applies parcel-wide input)
+      - the papers' coupling form (outer sigmoid + mean input p) -- this also settles the
+        open coupling-form question: it becomes a test arm, not a ruling
+      - SC noise / thresholding; leadfield error
+      - an added non-cortical late component (auditory-evoked stand-in)
+      - realistic noise and trial counts
+  * Question answered: which mismatch reproduces Ye's real-data signature (in-sample ~0.75,
+    held-out site ~0.1-0.2, late window collapsing)? That is what to fix in the model.
+
+
+STEP 3 -- MAKE THE VALIDATION PART OF THE TOOL (can run alongside step 2)
+---------------------------------------------------------------------------
+  (~2 weeks)
+  Move what we keep doing by hand into neurofe, so every user gets it by default:
+  * fit API: multi-start + selection from step 1; fixed seeds; config and git hash saved.
+  * validation functions: temporal hold-out, leave-one-condition/site-out, with the
+    standard metrics (Pearson, GMFA, rel. RMSE).
+  * reference points: a nearest-condition baseline, an SC-spread baseline, and a split-half
+    noise ceiling -- without them a held-out score cannot be interpreted.
+  * a trust report per fit: which parameters / combinations are identifiable (from the
+    Laplace posterior / CRB machinery already built), restart spread, and a warning when
+    the loss stalls.
+  * tests + a worked example on the PyTepFit bundled data.
+
+
+STEP 4 -- REAL-DATA CHECK WITH YE (needs Ye's time and data)
+-------------------------------------------------------------
+  Apply the fix step 2 points to; re-run leave-one-site-out on CCEP (no coil click).
+  Ask Ye for the split-half noise ceiling and the baselines from step 3.
+
+
+STEP 5 -- CLINICAL PREPARATION WITHOUT COHORT DATA
+---------------------------------------------------
+  * Detectability simulation: synthetic healthy vs "disease" cohorts (a known parameter
+    shift, e.g. inhibitory gain/time constant, plus realistic between-subject spread and the
+    worst mismatch from step 2). Fit, classify, AUC vs effect size. Must beat plain
+    spectral/ERP features on the same data, and the fitted features must be test-retest
+    reliable. Use identifiable combinations, not single loop gains.
+  * Modality: PD/AD cohorts most often have RESTING-STATE EEG, not TMS-EEG or CCEP. Fitting
+    resting EEG means fitting spectra, and the identifiability results so far do not carry
+    over directly. Ask collaborators early what they collect.
+  * Public data to start on now (verify licence/details before use): OpenNeuro hosts
+    resting-state EEG datasets for Parkinson's disease (e.g. ds002778) and for
+    Alzheimer's / frontotemporal dementia vs controls (e.g. ds004504). These let the
+    clinical pipeline be built and tested before collaborators share data.
+
+
+WHAT TO PRESENT TO COLLABORATORS, AND WHEN
+-------------------------------------------
+  Now:        the honest status -- generalises when the model is right (0.11%); the
+              optimiser is a known, isolated defect being fixed; Ye's real-data gap is
+              being located with a controlled misspecification study.
+  After 1+2:  "here is which mismatch breaks it on real data, and the fix."
+  After 5:    "here is the smallest disease-related change this method can detect, and
+              how it compares to standard EEG features."

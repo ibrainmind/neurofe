@@ -47,7 +47,12 @@ earlier write-ups are different things, and only one of them was ever a bug. (iv
 that, fitting \emph{two} nodes is $233\times$ harder than fitting one --- and the long-running
 ``$g$ is biased'' finding turns out to be an \textbf{optimiser failure, not an identifiability
 limit}: of six noise-free subjects, the one whose fit actually converged recovered $g$ to
-$0.8\%$, and the five that did not are $21$--$80\%$ off.
+$0.8\%$, and the five that did not are $21$--$80\%$ off. (v)~The deeper reason, found by
+testing it: the problem is \textbf{identifiable but not findable}. These targets are noise-free
+and exactly specified, so a residual of zero is reachable by construction --- yet Adam, an
+untuned trust-region method and a curvature-rescaled one all halt between $5\times10^{-4}$ and
+$1.4\times10^{-2}$, two of them on scipy's own convergence criteria at points that are provably
+not the optimum. The information is real; the search never reaches it.
 \end{keybox}
 
 \section{The system}
@@ -197,6 +202,30 @@ one-node Fisher matrix reports $g$ and $\mu$ with near-zero variance, i.e.\ as p
 determined, when in fact they have no gradient at all. The analysis code checks the sensitivity
 explicitly and reports them as unmeasurable instead.
 
+\paragraph{A good bound and an easy optimisation are not the same thing.}
+This is the hinge of the whole report, so it is worth separating carefully. The Cram\'er--Rao
+bound answers \emph{how much information is in the data}. It says nothing about \emph{how hard
+that information is to extract}, and those two can diverge sharply. The Fisher matrix is also
+the Gauss--Newton Hessian of the loss, so its eigenvalue spread is the conditioning of the
+problem the optimiser actually faces:
+
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+ & largest eigenvalue & smallest & condition number\\
+\midrule
+1 node  & $6.02\times10^{4}$ & $2.44\times10^{-1}$ & $2.5\times10^{5}$\\
+2 nodes & $5.78\times10^{7}$ & $2.43\times10^{1}$  & $\mathbf{2.4\times10^{6}}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Adding the connection improves every bound \emph{and} makes the landscape ten times
+worse conditioned. A condition number of $2.4\times10^{6}$ is precisely the regime in which
+first-order methods crawl along the small-curvature directions while second-order methods, which
+rescale by curvature, do not. That is the explanation for the ``CRB-good-but-backprop-bad''
+pattern that has recurred throughout this project, and \S4 is where it is tested directly.
+
 \begin{figure}[htbp]\centering
 \includegraphics[width=\linewidth]{figs/fig4_identifiability.pdf}
 \caption{Best achievable precision per parameter, one node versus two (log scale; lower is
@@ -208,6 +237,10 @@ meaningless pseudo-inverse value. Produced by \code{fig4\_identifiability()}.}
 \section{Recovery by gradient fitting}
 
 \input{recovery_section}
+
+\section{Does a better optimiser fix it?}
+
+\input{optimiser_section}
 
 \section{How this conclusion could be wrong}
 

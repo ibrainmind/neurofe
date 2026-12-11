@@ -1,0 +1,80 @@
+\S3 showed the Fisher matrix is also the Gauss--Newton Hessian, and that two nodes are
+conditioned at $2.4\times10^{6}$. That is the classic regime for replacing a first-order method
+with a curvature-rescaled one, and with nine parameters it is cheap to try. Two arms of scipy's
+trust-region least-squares, both started at the same place as Adam ($z=0$), on the same
+noise-free targets, minimising the same residual: \code{plain} uses scipy's defaults;
+\code{precond} adds \code{x\_scale="jac"} and bounds of $\pm1.6$ in log space ($0.2\times$ to
+$5\times$ nominal), chosen so they do \emph{not} bind on anything Adam reached (Adam's largest
+$|z|$ is $1.424$) nor on any teacher ($0.675$), so this arm is not handed a constraint Adam was
+denied. Code: \code{scripts/node1v2\_lm.py}.
+
+\begin{table}[htbp]\centering\small
+\caption{Median $|$relative error$|$ by optimiser, and the raw residual each one reached. Adam's
+stored loss is normalised by \code{core/fitting.py}; it is recomputed here as a raw residual so
+all three are on one footing.}
+\label{tab:opt}
+\begin{tabular}{lrrr}
+\toprule
+ & Adam, 300 it & trust-region, untuned & trust-region, rescaled\\
+\midrule
+$a$   & \textbf{1.2}\% & 10.4\% & 10.5\%\\
+$b$   & \textbf{1.9}\% & 52.6\% & 37.1\%\\
+$g$   & 42.2\% & 46.2\% & \textbf{10.3}\%\\
+$c_1$ & \textbf{34.7}\% & 87.2\% & 178.8\%\\
+$c_2$ & \textbf{43.6}\% & 45.6\% & 223.0\%\\
+$c_3$ & \textbf{3.9}\% & 57.4\% & 49.9\%\\
+$c_4$ & \textbf{12.3}\% & 199.5\% & 65.0\%\\
+$\mu$ & \textbf{1.0}\% & 7.6\% & 15.8\%\\
+$k$   & \textbf{1.0}\% & 2.5\% & 6.9\%\\
+\midrule
+raw residual (median) & $\mathbf{4.9\times10^{-4}}$ & $7.3\times10^{-3}$ & $1.4\times10^{-2}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Verdict against the pre-registered rule: partial, and it is not rounded.}
+The rule fixed beforehand was: median error on $g$ below $5\%$ means the information is
+reachable and the fix is the optimiser; above $20\%$ means second-order does not rescue it
+either. The rescaled arm gives $\mathbf{10.3\%}$ --- a $4\times$ improvement on Adam's $42.2\%$,
+and squarely in between. It is reported as partial.
+
+\paragraph{But the interesting result is the last row of Table~\ref{tab:opt}.}
+\textbf{Adam fits the data about $28\times$ better than either trust-region arm, and recovers
+$g$ four times worse.} Those two facts together rule out the simple reading. The trust-region
+arm is not finding a better explanation of the data --- it is finding a worse one that happens
+to sit nearer the true $g$. Fit quality and parameter accuracy are not just imperfectly
+correlated here; across optimisers they move in opposite directions.
+
+\paragraph{And none of them converges.}
+This is the finding that reorganises the rest. The targets are noise-free and the student is
+the same equations as the teacher, so the global optimum has a residual of \emph{exactly} zero
+--- verified directly for all six subjects --- and is reachable by construction. Every optimiser
+tried stops between $5\times10^{-4}$ and $1.4\times10^{-2}$. Two subjects in the rescaled arm
+terminated on scipy's own convergence criteria (\code{ftol} and \code{xtol}) at residuals of
+$5.6\times10^{-3}$ and $7.9\times10^{-3}$: not out of budget, but \emph{converged} --- to points
+that are provably not the optimum. Those are local minima, not slow progress.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig7_optimiser.pdf}
+\caption{(a) Median recovery error per parameter for three optimisers on the identical
+noise-free problem; note $g$ is the one parameter where the rescaled trust-region arm wins, and
+it loses on six others. (b) The raw residual each run reached, per subject. The global optimum
+is exactly zero and reachable by construction, so every point in (b) measures how far short the
+search stopped --- not what the data can support. Produced by \code{fig7\_optimiser()}.}
+\label{fig:opt}
+\end{figure}
+
+\paragraph{The synthesis: identifiable, but not findable.}
+The Cram\'er--Rao bound of $0.75\%$ is not wrong. It is a statement about the curvature of the
+likelihood \emph{in a neighbourhood of the truth} --- and no optimiser in this study ever enters
+that neighbourhood. The landscape between the nominal starting point and the truth is both badly
+conditioned ($2.4\times10^{6}$) and multimodal, and every method tried halts somewhere in it.
+That reconciles every apparently contradictory result in this project: the information really is
+in the data, the fits really do fail to find it, and both statements are true at once.
+
+It also redirects the fix. If this were slow convergence, more iterations would help, and E3c
+showed they do not. If it were the optimiser class, second-order would fix it, and it does not.
+What is left is the \emph{search}: initialisation, multi-start, and global methods. The
+restart/ensemble machinery built earlier in this project now looks less like a workaround and
+more like the main event --- and it should be evaluated on whether it reaches residuals near
+zero, which is a far sharper test than any parameter-error threshold.

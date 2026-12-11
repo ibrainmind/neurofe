@@ -1528,3 +1528,80 @@ no new simulator, no coupling-form comparison. The coupling-form question from 2
 (neurofe's coupling does not match the equations of the papers it implements -- missing outer
 sigmoid, missing mean input p; see `docs/coupling_in_the_literature.txt`) remains OPEN and still
 needs William's ruling.
+
+## 2026-12-01 -- node1v2 E3c read-out: the two-node fits have STALLED, not run out of iterations
+
+Read from `results/node1v2/e3c_iters.npz` (6 subjects, 1000 Adam iterations, cosine schedule,
+trajectory every 10 iterations), against the rule fixed in `scripts/node1v2_iters.py`: flat error
+on g from 300 to 1000 means stalled.
+
+**Stalled, so risk 1 is refuted and the "optimiser failure" claim stands.** Per-subject |error on g|
+at iteration 100 / 300 / 1000: 2.9/2.0/12.0, 42.4/42.5/42.5, 68.7/69.2/69.1, 23.3/18.9/19.2,
+59.2/60.8/61.2, 26.3/42.0/49.1 %. Four of six are frozen from iteration ~100; final losses
+(0.9e-3 to 2.4e-2) match E3's 300-iteration losses. None of the five failed subjects converges.
+Two subjects get WORSE with more iterations (s0 2->12 %, s5 26->49 %) while their loss is flat or
+rising -- the optimiser wanders along a flat valley. Final median |error|: g 45.8 %, c2 63.1 %,
+c1 29.3 %, against CRB g 0.75 %.
+
+**Implication:** these are local minima / flat valleys reached from the nominal start, not a
+budget problem. Fixes to try are the ones that change WHERE the search goes (multi-start from
+prior draws, reparameterising g, a global/derivative-free or amortised estimator), not
+"run longer".
+
+## 2026-12-01 -- Optimiser fix step 1a launched: profile of the loss along g (rules fixed before results)
+
+Plan: `docs/toolset_roadmap.txt` step 1. Script: `scripts/optfix_profile.py`, output
+`results/optfix/profile_g.npz`. Same 6 teachers, anatomy, protocol, lr and 300 iterations as
+node1v2 E3, noise-free and matched as in E3 (deliberately not inverse-crime-safe: this asks
+about the SEARCH on E3's exact problem). g is held at 0.3-2.0x truth plus each subject's E3c
+stall point; the other 8 parameters are fitted from two starts (nominal, as E3; and truth).
+108 fits in one batch, ~35 s/iteration, ~3 h.
+
+**Design choice:** the "truth" start was added so the profile is not itself limited by the
+search being diagnosed; P(g) = the lower of the two starts.
+
+**Rule revision before the real run, recorded because it is a threshold change.** The first
+rules judged "is the minimum at the true g?", but noise-free + matched makes P(1.0x) = 0
+exactly, so that test was passed by construction and the "our claim is wrong" outcome could
+never fire -- found in a 2-iteration smoke test, before any real result. Replaced with a
+noise-referenced threshold: a loss difference counts only if a likelihood-ratio test at the
+E2/CRB noise level (sigma 0.42 uV) would detect it, THR = 3.84 sigma^2/(N ms(y)). Verdicts:
+C (claim wrong) if 0.85x or 1.15x is under THR; A (separate valley -> multi-start/global
+search) if there is a local minimum at the stall point; B (no barrier along g -> staged
+fitting/conditioning) if P falls from the stall point to the truth; a 1.5x tolerance on
+"rises" because each profile point is itself an imperfect fit. Majority of >= 4 of 6 decides.
+
+## 2026-12-01 -- Step 1a result: the profile could not be measured, because Adam does not DESCEND -- it is neither trapped nor blocked
+
+`results/optfix/profile_g.npz`, log `logs/optfix_profile_run.out` (10,423 s).
+
+**Pre-registered verdict: SPLIT (A 3, B 1, A* 2, C 0).** Reported as such, but it should not be
+acted on: the rules assumed each profile point is a converged conditional fit, and that
+precondition failed. The profile is jagged far beyond any plausible landscape (subject 0: 2.6e-4
+at 1.12x, 1.5e-2 at 1.15x -- 60x for 3% in g), and the two starts often disagree by 10-100x at
+the same g. The A verdicts come from points where one start happened to land well.
+
+**What 1a did establish, and it is more useful than the planned answer:**
+1. **Adam makes the loss WORSE.** Truth-start fits at 0.85x/1.15x g: in 4 of 12 the lowest loss
+   of the whole run is iteration 0; 9 of 12 end above their own best (subject 3 at 1.15x:
+   6.2e-2 at iteration 1, 1.6e-1 at the end). E3c already showed this (subject 0's loss rose
+   from iteration 300 to 1000). An optimiser that cannot descend from the best possible start
+   is not caught in a basin -- its steps are wrong.
+2. **The sloppy parameters run away.** From the truth with g only 15% off, c2 ends +1299%
+   (subject 3) and +766% (subject 5), c1 -80%. Adam scales every parameter's step to roughly
+   the same size regardless of curvature, so poorly-determined directions move as fast as
+   well-determined ones; on this problem that throws the fit into distant, nonlinear regions.
+3. **Not specific to g.** With g held at its TRUE value, the nominal-start fit of the other 8
+   ends above the noise threshold for 5 of 6 subjects (up to 0.23 relative loss).
+4. **Outcome C (claim wrong) not supported** -- every P at 0.85x/1.15x is 20-3000x above THR --
+   but strictly P is an upper bound from imperfect fits, so this is supporting, not conclusive.
+
+**Decision: replace the planned 1b (multi-start) / 1c (CMA-ES) order.** Restarting an optimiser
+that does not descend buys little. The problem is a 9-parameter nonlinear least-squares fit with
+strongly unequal curvature -- the textbook case for Gauss-Newton / Levenberg-Marquardt
+(`scipy.optimize.least_squares`), which scales each step by the curvature. Its Jacobian costs
+one BATCHED forward pass (10 perturbed parameter sets as rows), which the dispatch-bound
+simulator makes nearly free. Next: (1b') race LM vs Adam lr 0.03 vs Adam lr 0.003 on E3's 6
+subjects, g free, nominal start, plus the trivial fix of returning the best iterate rather than
+the last; (1a') re-run the profile with LM as the inner fit, so the A/B question can actually be
+answered. Gate (unchanged): >= 5 of 6 with |g error| <= 5% and loss <= 1e-4.

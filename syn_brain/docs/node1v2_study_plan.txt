@@ -130,6 +130,37 @@ confusing. Both involve the numbers "1 ms" and "0.1 ms", and they are different.
       subject merely START near the truth, since all fits begin at nominal?) is
       answered from the saved arrays alone and needs no new run.
 
+  E3d SECOND-ORDER OPTIMISER (added after E3c; the "so what do we use?" step).
+      E3c showed more Adam iterations do not help. The Fisher matrix says why
+      that is an optimiser problem and not an information problem: the Fisher IS
+      the Gauss-Newton Hessian, and its condition number here is 2.4e6 for two
+      nodes against 2.5e5 for one. A good Cramer-Rao bound says the information
+      is present; it says nothing about how hard it is to extract, and at that
+      conditioning first-order methods crawl along the small-curvature
+      directions while curvature-rescaled methods do not.
+      Two arms, both scipy trust-region least-squares, both from the same start
+      (z = 0) on the same noise-free targets with the same residual:
+        plain   -- scipy defaults, nothing tuned. Pre-registered.
+        precond -- x_scale="jac" plus bounds of +-1.6 in log space (0.2x to 5x
+                   nominal). The bounds are chosen NOT to bind on anything Adam
+                   reached (Adam's largest |z| is 1.424) nor on any teacher
+                   (largest 0.675), so this arm is not handed a constraint that
+                   Adam was denied.
+      DECISION RULE, FIXED BEFORE RUNNING: median |err g| below 5% means the
+      information is reachable and the fix is the optimiser; above ~20% means
+      second-order does not rescue it either.
+      NOTE ON THAT RULE, recorded when it was written: its second branch assumed
+      that "second-order also fails" would imply distant near-equal minima, i.e.
+      genuine practical non-identifiability. That premise is directly testable
+      and turns out to be FALSE -- the targets are noise-free and the student is
+      the same equations as the teacher, so the global optimum sits at mse
+      exactly 0 (verified for all six subjects) and is reachable by
+      construction. So the second branch cannot be read as an identifiability
+      statement; both optimisers stopping short of a provably reachable optimum
+      is an optimisation statement either way. The rule's numbers are not being
+      moved -- the inference attached to one branch is being corrected, and this
+      note was written before the arms finished.
+
   E4  INTEGRATION STEP ACCURACY (issue B).
       Re-run a 2-node case at dt = 0.1 ms and dt = 0.01 ms and compare. Where the
       two disagree, the coarse step is the cause, not the model.
@@ -166,7 +197,8 @@ confusing. Both involve the numbers "1 ms" and "0.1 ms", and they are different.
   docs/node1v2_study_plan.txt        this plan
   scripts/node1v2_study.py           runs E1-E4, saves results/node1v2/*.npz
   scripts/node1v2_heldout.py         E3b, reads e3_recovery.npz
-  scripts/node1v2_iters.py           E3c, the 3000-iteration adversarial check
+  scripts/node1v2_iters.py           E3c, the 1000-iteration convergence trajectory
+  scripts/node1v2_lm.py              E3d, second-order optimiser, two arms
   scripts/node1v2_figures.py         ALL plotting code, one function per figure
   paper/node1v2/report.tex           the report
   paper/node1v2/build.sh             pdflatex wrapper

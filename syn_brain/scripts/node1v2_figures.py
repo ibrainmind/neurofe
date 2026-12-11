@@ -248,6 +248,64 @@ def fig6_convergence():
     return True
 
 
+# ---------------------------------------------------------------------------- Figure 7
+def fig7_optimiser():
+    """E3d: three optimisers on the identical noise-free problem.
+
+    Adam (E3, 300 iterations), an untuned trust-region least-squares, and the same trust-region
+    method with Jacobian rescaling and physiological bounds. Panel (b) is the point of the
+    figure: the problem is noise-free and exactly specified, so the global optimum has a
+    mean-squared error of EXACTLY zero and is reachable by construction. Every bar in (b) is
+    therefore a measure of how far short the optimiser stopped -- not evidence about what the
+    data can support. Returns False if E3d has not been run.
+    """
+    import itertools
+    arms = [("Adam, 300 it", "e3_recovery.npz", "n2_err", BLUE),
+            ("trust-region, untuned", "e3d_lm_plain_nfev60.npz", "err", ORANGE),
+            ("trust-region, rescaled+bounded", "e3d_lm_precond.npz", "err", AQUA)]
+    have = [(lab, IN / f, k, c) for lab, f, k, c in arms if (IN / f).exists()]
+    if len(have) < 2:
+        print("skip fig7: run scripts/node1v2_lm.py (both arms) first")
+        return False
+    names = [str(x) for x in np.load(IN / "e3_recovery.npz")["n2_names"]]
+    x = np.arange(len(names)); w = 0.8 / len(have)
+
+    fig, ax = plt.subplots(1, 2, figsize=(6.6, 2.6),
+                           gridspec_kw={"width_ratios": [2.1, 1]})
+    for j, (lab, f, key, col) in enumerate(have):
+        e = 100 * np.abs(np.load(f)[key])
+        off = (j - (len(have) - 1) / 2) * w
+        ax[0].bar(x + off, np.median(e, 0), w * 0.92, color=col, label=lab,
+                  edgecolor="white", linewidth=0.8)
+    ax[0].axhline(20, color=MUTED, lw=.8, ls=":")
+    ax[0].set_yscale("log"); ax[0].set_xticks(x); ax[0].set_xticklabels(names)
+    ax[0].set_ylabel("median |relative error| (%)")
+    ax[0].set_title("(a) recovery, by optimiser")
+    ax[0].legend(loc="upper center", ncol=1, fontsize=6.5); _grid(ax[0])
+
+    # (b) how far short of the provably reachable optimum each one stopped
+    for j, (lab, f, key, col) in enumerate(have):
+        # Adam's stored loss is NORMALISED by core/fitting.py; the trust-region mse is raw.
+        # Comparing them directly would be wrong, so Adam's raw residual is recomputed in
+        # e3d_compare.npz on exactly the same footing.
+        d = np.load(f)
+        mse = d["mse"] if "mse" in d else np.load(IN / "e3d_compare.npz")["mse_adam300"]
+        ax[1].scatter(np.full(len(mse), j) + np.linspace(-.16, .16, len(mse)), mse,
+                      s=14, color=col, edgecolor="white", linewidth=.4, zorder=3)
+        ax[1].hlines(np.median(mse), j - .25, j + .25, color=INK, lw=1.6, zorder=4)
+    ax[1].set_yscale("log")
+    ax[1].set_ylim(bottom=ax[1].get_ylim()[0] * 0.18)   # room for the annotation below the data
+    ax[1].set_xticks(range(len(have)))
+    ax[1].set_xticklabels(["Adam", "t-r\nuntuned", "t-r\nrescaled"][:len(have)], fontsize=6.5)
+    ax[1].set_ylabel("final mean-squared error")
+    ax[1].set_title("(b) distance from the optimum")
+    ax[1].text(.5, .02, "global optimum = 0 exactly", transform=ax[1].transAxes,
+               fontsize=6.5, color=MUTED, ha="center", va="bottom")
+    _grid(ax[1])
+    _save(fig, "fig7_optimiser")
+    return True
+
+
 def main():
     fig1_mechanism()
     fig2_consequence()
@@ -255,6 +313,7 @@ def main():
     fig4_identifiability()
     fig5_recovery()
     fig6_convergence()
+    fig7_optimiser()
 
 
 if __name__ == "__main__":

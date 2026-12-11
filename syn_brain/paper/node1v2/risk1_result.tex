@@ -1,3 +1,43 @@
-\emph{in flight at the time of this build.} This paragraph and
-Figure~6 are regenerated when the run lands; the decision rule above was fixed beforehand
-precisely so that the outcome cannot be reinterpreted after the fact.
+\textbf{the claim stands, and the mechanism is now visible.} The median error on $g$ is
+\emph{flat} across the extra iterations --- $42.4\%$ at iteration $300$, $42.8\%$ at $500$,
+$45.5\%$ at $700$, $45.8\%$ at $1000$. That is a factor of $1.08$ in the \emph{wrong} direction,
+against a rule that required a factor of $2$ improvement to withdraw the claim. Running longer
+does not help.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/fig6_convergence.pdf}
+\caption{E3c: the two-node fit does not converge, it wanders. (a) Training loss; (b) error on
+$g$. Subject~t0 (blue, the one fit that converged in E3) reaches better than $1\%$ on $g$ by
+iteration~$\sim\!60$ and then \emph{drifts steadily back out} to $12\%$, while its loss barely
+moves. The other five (grey) are flat at $20$--$80\%$ from early on. All six are drawn in one
+colour because they are six samples of one quantity, not six categories. Produced by
+\code{fig6\_convergence()}.}
+\label{fig:conv}
+\end{figure}
+
+\paragraph{A flaw in this check, declared.}
+The learning-rate schedule is cosine-annealed over the \emph{total} iteration count
+(\code{CosineAnnealingLR(opt, iters)}), so the 300- and 1000-iteration runs are not nested: at
+iteration~300 the 1000-iteration run is still at a learning rate of $0.0241$ while the
+300-iteration run has annealed to $0.0015$, a factor of $16$. The within-run trajectory in
+Figure~\ref{fig:conv} is therefore a valid test of ``was it still descending'' --- and it was
+not --- but the cross-run comparison of endpoints is confounded and should not be read as
+``1000~iterations is worse than 300''.
+
+That sensitivity is itself worth stating plainly: \textbf{the recovered value of $g$ depends on
+the iteration budget chosen, through the schedule.} An estimate that moves when an optimiser
+hyper-parameter moves is not being pinned down by the data.
+
+\paragraph{Why this is an optimisation failure and not a hidden degeneracy.}
+It would be reasonable to object that $g$ simply stops mattering in this region --- that the
+drift from $0.6\%$ to $12\%$ error is along a direction the data cannot see. It is not. Between
+those two points the residual grows from $0.0415$ to $0.0447\,\mu$V r.m.s. Per sample that
+difference is $0.003\,\mu$V, some $130\times$ below the $0.42\,\mu$V sensor noise, which is why
+a mean-squared loss barely registers it. Aggregated over the $55{,}800$ residuals it is
+$\Delta\chi^2\approx87$, about $9\sigma$ --- which is exactly what the $0.75\%$ Cram\'er--Rao
+bound in Table~\ref{tab:crb} encodes, a $12\%$ error being some $15$ standard errors out.
+
+And the decisive point: \emph{these fits are noise-free and the student is the same equations as
+the teacher}, so the true optimum has a residual of exactly zero. Both Adam solutions sit near
+$0.04\,\mu$V. Neither has converged. The optimiser is not choosing between competing explanations
+of the data --- it never reaches the bottom at all.
