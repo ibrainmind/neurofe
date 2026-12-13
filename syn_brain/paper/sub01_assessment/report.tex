@@ -1,0 +1,208 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}\usepackage{booktabs}\usepackage{amsmath}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\definecolor{warnbg}{HTML}{FCF0E8}
+\newsavebox{\kb}
+\newenvironment{keybox}[1][boxbg]{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+\newenvironment{warnbox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{warnbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}What the sub-01 CCEP data tells us, what it cannot,\\
+and what more data would buy}
+\author{syn\_brain study}\date{13 December 2026}
+\begin{document}\maketitle\vspace{-0.8cm}
+
+\begin{keybox}
+\textbf{In one paragraph.} We obtained one subject (sub-01) of a 36-subject intracranial
+stimulation dataset. It gave us one real result --- the coupling our models assume to be
+\emph{diffusive} does not behave diffusively, contradicted in sign and consistent across all
+seven stimulation sites and three independent measures. It also quantified what scalp recording
+loses relative to depth ($96.5\%$ versus $59.6\%$ single-trial site identification). But
+\textbf{everything we have done with this data is model-free statistics}, because the download
+contains recordings only --- no structural connectivity, no leadfield, no parcellation --- so
+our Jansen--Rit pipeline cannot be fitted to it at all. That is the binding constraint, and it
+is a smaller ask than more subjects.
+\end{keybox}
+
+\section{What we actually received}
+
+Seven runs of scalp EEG, seven of intracranial sEEG, and one head$\rightarrow$MRI transform.
+That is all.
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+ & scalp EEG & intracranial sEEG\\
+\midrule
+channels & 185 & 139 (bipolar pairs)\\
+3-D coordinates & all & all\\
+sampling & 1\,kHz & 1\,kHz\\
+epoch & $-300$ to $+700$\,ms & same\\
+trials per run & 32--37 & 40--42\\
+runs & 7 & 7\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Two structural facts matter. \textbf{The seven runs are seven different stimulation
+sites} --- identifiable unambiguously, since the stimulated contact shows $\sim\!1900$--$2100\,\mu$V
+against a $\sim\!33\,\mu$V median across the other contacts, a factor of about 58. And
+\textbf{the two modalities are not trial-matched} (32--37 versus 40--42 trials), so they were
+cleaned separately and cannot be compared trial by trial, only as averages or as distributions.
+
+\section{What we did with it, and what it says}
+
+\paragraph{Result 1 --- the coupling does not look diffusive.} This is the substantive one.
+
+Our models use a Laplacian coupling, which is \emph{identically} $\sum_k w_{jk}(E_k-E_j)$: it
+transmits only \emph{differences} and vanishes between synchronous regions. Stimulation data
+tests this directly, because it measures the input--output relation between two sites, which is
+exactly what the coupling term describes. The forms make opposite predictions about how the
+response at a site depends on that site's own pre-stimulus state: a difference-transmitting
+coupling predicts that an already-active region responds \emph{less}.
+
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+measure of pre-stimulus state & partial $\rho$ & positive & $p$\\
+\midrule
+standard deviation      & $+0.144$ & 73\% & $2.7\times10^{-7}$\\
+mean $|$amplitude$|$    & $+0.172$ & 83\% & $4.1\times10^{-12}$\\
+8--30\,Hz band power    & $+0.153$ & 75\% & $5.9\times10^{-8}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Pooled over 89 responding contacts and all seven stimulation sites. Positive on every
+measure --- \textbf{the prediction fails in sign}. What the data shows instead is that a more
+active target responds \emph{more}, which is the behaviour of the receiving region's own
+input/output nonlinearity, not of a difference-transmitting coupling.
+
+Three confounds were controlled: regression to the mean (the state predictor comes from $-300$
+to $-200$\,ms while the response is baselined on $-50$ to $0$\,ms, so their noise is
+independent); global trial-level gain (the correlation is partialled against all \emph{other}
+contacts' pre-stimulus state, which alone predicts the response at only $\rho=+0.02$); and
+static differences between contacts (every correlation is computed within a contact, across
+trials).
+
+\paragraph{Result 2 --- what scalp loses relative to depth.} From identical stimulation events,
+single-trial identification of which of the seven sites was stimulated (chance $14.3\%$):
+depth $\mathbf{96.5\%}$, scalp $\mathbf{59.6\%}$. Scalp is not blind --- four times chance ---
+but loses roughly 40 points of single-trial discriminability. Trial averaging would recover much
+of this; the figure is deliberately the hardest case.
+
+\paragraph{Result 3 --- the electrodes reach deep.} 26 of the 139 contacts sit within $40$\,mm of
+head centre, 7 within $30$\,mm, the deepest at $20$\,mm. Deep enough that some may be sampling
+mesial or subcortical structures --- but we cannot tell which without anatomical labels.
+
+\section{What this does \emph{not} establish}
+
+\begin{warnbox}
+\textbf{Seven stimulation sites are not seven subjects.} The seven runs give \emph{within-subject}
+replication: the effect is consistent across stimulation sites \emph{in this brain}. They share
+one person's anatomy, one electrode implantation, one pathology, and one medication state. For
+the purpose of generalising to brains, this is $n=1$ with seven internal replications --- which
+is much better than a single site, and much weaker than seven subjects.
+\end{warnbox}
+
+\noindent Three further limits, in order of how much they should worry us:
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{This is an epilepsy patient, and electrodes are placed where seizures are
+suspected.} The sampled tissue is selected for being abnormal. ``Cortex is not diffusive'' is,
+strictly, ``the sampled regions of this epileptic brain did not behave diffusively.'' Whether
+that generalises to healthy cortex is exactly what more subjects would tell us --- and if some
+subjects have contacts in normal-appearing tissue, it becomes directly testable.
+\item \textbf{``State'' is a proxy.} We measure pre-stimulus signal amplitude or band power,
+which is not the model's state variable $E_j$. The three measures agreeing makes a measurement
+artefact less likely, but they are three views of the same proxy, not three independent
+constructs.
+\item \textbf{This is electrical stimulation, not TMS.} Focal, bipolar, at an exactly known
+contact. Conclusions transfer to the coupling term, which is modality-independent, but not
+automatically to TMS protocols.
+\end{enumerate}
+
+\section{The binding constraint: we cannot fit our model to this data}
+
+\begin{warnbox}
+The download contains \textbf{recordings only}. There is no structural connectivity matrix, no
+leadfield, and no parcellation mapping the contacts to model nodes. Our Jansen--Rit pipeline
+needs all three to run at all. \textbf{Every analysis we have performed on sub-01 is therefore
+model-free} --- correlations and classification, no parameter was ever fitted.
+\end{warnbox}
+
+\noindent This is worth stating plainly because it changes the priority of the asks. The single
+most valuable experiment available with this dataset is one we currently cannot run:
+
+\begin{quote}
+\textbf{Fit the model to the scalp EEG alone, predict the activity at the depth electrodes, and
+check it against what those electrodes actually recorded.}
+\end{quote}
+
+\noindent That is as close to ground truth for regional parameters as is obtainable in a living
+human, and it tests the claim our entire localisation analysis rests on. It needs the subject's
+connectome, leadfield and parcellation --- a smaller and more tractable request than 35 more
+subjects, and it would unblock far more.
+
+\section{What more data would buy, question by question}
+
+\begin{center}\small
+\begin{tabular}{p{4.2cm}p{5.4cm}p{4.6cm}}
+\toprule
+\textbf{what we would get} & \textbf{question it answers} & \textbf{why it matters}\\
+\midrule
+SC, leadfield, parcellation for the subjects we already have
+ & Can the model be fitted to real stimulation data at all, and does scalp-fitted regional
+   activity match the depth recordings?
+ & Unblocks every model-based analysis. Smallest ask, largest effect.\\[4pt]
+The remaining 35 subjects
+ & Does the coupling result replicate across brains? Does it vary by region or by whether
+   tissue is epileptogenic?
+ & Turns $n=1$ into a finding. Until then the claim stays provisional everywhere.\\[4pt]
+Stimulation current per run
+ & Does the fitted input gain scale with stimulation amplitude, as it must?
+ & The only validation available to us with \emph{genuine ground truth}.\\[4pt]
+Anatomical labels for the depth contacts
+ & Are any of the 26 deep contacts in thalamus or basal ganglia?
+ & If yes, cortico-subcortical coupling becomes directly measurable with a known input, rather
+   than inferred from resting correlations.\\[4pt]
+Repeat sessions for any subject
+ & Which fitted quantities are reliable across sessions?
+ & Tests our central prediction without needing ground truth: some parameters should be
+   reliable and others should not.\\[4pt]
+Pre/post-surgical outcomes
+ & Does activity go up or down after tissue is disconnected?
+ & Settles, on real data, the sign question that is our most consequential synthetic result.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{What we would do, in order}
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{Ask for the anatomy of the subjects already shared.} It is the smallest request
+and it converts this dataset from ``one model-free correlation'' into something our entire
+pipeline can address.
+\item \textbf{Ask for the remaining subjects}, to replicate the coupling result. Until it
+replicates we would keep stating it as provisional in every conversation.
+\item \textbf{Ask for stimulation currents}, enabling the one ground-truth test.
+\item \textbf{Ask whether any deep contacts are subcortical}, which would open the
+cortico-subcortical question directly.
+\item \textbf{Do no new modelling until the above returns.} The tempting next steps --- adding
+subcortical nodes, implementing an observer, scaling the network --- are either premature or
+duplicate work others have already done.
+\end{enumerate}
+
+\section*{Summary in three sentences}
+\small One subject gave us one genuine finding: on this brain, across seven stimulation sites and
+three measures of cortical state, cortex does not behave the way a diffusive coupling requires,
+and the contradiction is in the sign rather than the magnitude. It also showed that scalp
+recording retains real but substantially degraded spatial information relative to depth. What it
+cannot give us is anything model-based, because no anatomy was shared --- which makes the
+connectome, leadfield and parcellation the highest-value and lowest-cost thing to ask for next.
+\end{document}
