@@ -1,0 +1,334 @@
+HOW TO USE CLAUDE TO STUDY WHETHER JR NETWORK MODELS CAN REACH THE CLINIC
+=========================================================================
+
+Written 2026-12-12 for William. Lives in syn_brain/paper/ next to the drafts.
+Status: playbook, revise as the work changes. Companion files: CLAUDE.md (standing rules),
+reports/DECISIONS.md (the log), reports/executive_summary.pdf (where we are),
+paper/problem_formulation/report.pdf (the problem stated as a paper).
+
+Three goals, in order:
+  1. Preliminary feasibility of JR network modelling of cortex for clinical use.
+  2. Publishable results along the way.
+  3. If 1 and 2 hold, a product.
+
+Contents
+  Part A  How to think about this class of problem (the big picture)
+  Part B  How to run it with Claude (roles, artifacts, the loop, failure modes)
+  Part C  Roadmap for the three goals, with gates and stop rules
+  Part D  Worked example: why the model/brain mismatch did not stop the virtual dissection
+  Part E  Checklists
+
+
+PART A -- HOW TO THINK ABOUT THIS CLASS OF PROBLEM
+===================================================
+
+A1. The model is an instrument, not a theory.
+    A fitted parameter is a measurement made with an instrument: model + stimulation protocol
+    + fitting procedure + data. Ask of it what you ask of any instrument.
+      resolution        can the data distinguish nearby values?        -> identifiability (CRB)
+      does it read back a known value?                                 -> findability (fit on phantoms)
+      systematic error when its assumptions are wrong?                 -> form robustness (crossover)
+      are its error bars honest?                                       -> calibration (coverage)
+    Everything this project has done is instrument calibration on phantoms (synthetic teachers).
+    That is not a detour from the clinical goal; it is the part nobody else had done.
+
+A2. Every real-data failure has three explanations, and only phantoms separate them.
+    Not identifiable / not found by the search / wrong model. On real data these are
+    indistinguishable. The synthetic ladder separates them one rung at a time:
+      rung 1  matched teacher = student, noise-free     measures the estimator only
+      rung 2  + noise, finer step, other integrator     measures it under realistic data
+      rung 3  misspecified teacher (one mismatch)        measures sensitivity to being wrong
+      rung 4  real data with held-out tests              measures the whole instrument
+    A result on one rung does not transfer up. Our scale result (N=10 recovers a, mu, k to ~1%)
+    is rung 1. Nothing is known about the clinic until rung 4.
+
+A3. Prediction and interpretation are different products with different evidence standards.
+    We measured that a fit can predict held-out data to 0.1% with loop gains 30% wrong.
+      prediction product   "will this patient respond / what will the response look like"
+                           evidence: held-out tests vs baselines and a noise ceiling
+      interpretation product  "this patient's inhibition is reduced"
+                           evidence: all four instrument properties in A1
+    Decide early which one a given clinical use needs. Most biomarker claims are interpretation
+    claims and need the harder standard.
+
+A4. Ask what else the model could have said.
+    A model with global parameters and a regional connectome has only one way to explain a
+    regional difference in the data: the connectome. If you then lesion the connectome in
+    silico and the regional difference disappears, the data did not choose that mechanism; the
+    parameterisation did. The test is to give the model the competing mechanism (a regional
+    parameter) and see whether the data prefer it. Part D works this through.
+
+A5. Bounds gate, fits decide, controls make results readable.
+    A Cramer-Rao bound rules designs out; only a fit rules them in; a fit is interpretable only
+    beside a control arm that would have succeeded if the claim were false. The per-region
+    result is believable because the global-a control on the same data was 4800x worse.
+    Three times this project trusted a bound and was wrong (g at N=2, centred coupling, the
+    sigmoidal form).
+
+A6. State N, matched or not, noise level, every time.
+    The two-node system was pathological and we spent weeks mistaking it for the general case.
+    A conclusion without its scope is a trap for the next reader, usually us.
+
+A7. Thresholds before results; worst subject, not median.
+    Every gate in this project that passed on a median hid a failing third of subjects. The
+    GATE=1.5e-2 episode (a threshold chosen from the cohort it then selected) is the pattern to
+    avoid. If a threshold looks wrong after the fact, say so in the report; do not move it.
+
+A8. Implementation details are part of the model.
+    A one-line sample-and-hold in our differentiable simulator produced a gain-dependent
+    instability that looked exactly like physics, and a matched teacher-student test could not
+    see it because both sides shared it. Pin every re-implementation to a reference by test.
+    Read the paper's equations against the code for every ported model (that is how we found
+    that the shipped coupling is not the published coupling).
+
+A9. The clinical question is a contrast-detection problem.
+    In the end the question is: can the instrument detect a disease-sized shift in a parameter
+    (or combination), with test-retest reliability, better than cheap features (spectral, ERP)
+    computed from the same recording? That is AUC versus effect size, and it can be simulated
+    now, before any cohort exists. It is the number a clinician or a product manager needs.
+
+A10. Put effort where the leverage is.
+    Our results rank the levers:
+      identifiability  set by the montage: cheap, decidable before data (one Jacobian)
+      findability      set by network size: free at N >= 10
+      form robustness  set by the coupling equation: unknown, needs real data or the authors
+    So protocol design and real-data misspecification tests are worth more than another
+    optimiser study.
+
+
+PART B -- WORKING WITH CLAUDE
+=============================
+
+B1. Roles.
+    You   define the question, the standard of evidence, the thresholds, the decisions, what
+          counts as clinically relevant; own the physiology, the data, the collaborators.
+    Claude  designs experiments inside those constraints, writes and runs code, keeps the log,
+          reports verdicts with controls, reviews its own work adversarially when told to.
+    Your attention is the bottleneck. Ten minutes on a verdict page beats an hour of chat.
+
+B2. The artifacts that make it work (we have most of them).
+    CLAUDE.md              standing rules: phase gates, thresholds before results, inverse
+                           crime, adversarial review, compute budget, when to stop and ask.
+                           Keep it short and current; it is read every session.
+    docs/<study>_plan.txt  written BEFORE running; thresholds; "what could go wrong and
+                           which phase tests it"; the reduced design if over budget.
+    reports/DECISIONS.md   append-only, dated; corrections of earlier claims are new entries,
+                           never silent edits. This is the project's memory.
+    reports/*.pdf          verdict page on top, details below. You read these, not chat.
+    tests/                 every simulator pinned to a reference; every new mode gets a
+                           bit-identity test before it is used.
+    results/               NOT in git today, and the December results live only on the remote
+                           machine. Fix: save npz + config + git hash per run and sync them.
+    memory                 Claude's own notes (toolchain, your preferences). Small.
+
+B3. The loop. One study = one cycle.
+      question (you) -> plan with thresholds (Claude writes, you approve)
+      -> run (Claude, autonomous, within budget)
+      -> adversarial self-review (top two risks actually tested, not listed)
+      -> report PDF with verdict and control
+      -> decision entry in DECISIONS.md (you, one paragraph)
+    Do not start the next phase before the gate. When a modelling choice is contested, run
+    both arms instead of choosing (the coupling comparison), and let the fit decide.
+
+B4. What Claude is good at here, and what to watch.
+    Good: simulators and analyses written quickly; many small experiments; records and
+    write-ups; literature-versus-code checks; finding its own errors when explicitly asked to
+    re-verify; keeping thresholds if they are written down first.
+    Watch for (all observed in this project):
+      - trusting a bound as an achievable accuracy
+      - thresholds chosen after seeing data
+      - conclusions from N=2 or six subjects stated as general
+      - two different issues conflated under one name (the "Euler step")
+      - claims later retracted by itself ("bimodal", "3-5 minima", "echo misalignment")
+      - running a long arm before the question it answers was settled
+      - remote and local logs out of sync (two contradictory coupling decisions)
+      - loose process handling (pkill killing its own jobs)
+    None of these is unusual for a fast collaborator; the artifacts in B2 are the controls.
+
+B5. Session patterns that have worked.
+      - One question per session, framed as a decision you need to make.
+      - "Write the thresholds before you run." "State N, matched, noise level."
+      - "Give me verdicts and the control arm, not plots."
+      - "How could this be wrong? Test the top two."
+      - "Re-verify every claim you made this session from the saved results."
+        (this produced five corrections on 2026-12-11)
+      - "Compare both instead of choosing."
+      - "Reduce the design to the compute budget and tell me what you gave up."
+      - "Read the paper's equations against the code."
+      - "Refresh the executive summary: what is done, what is next, what do you need from me."
+      - Planning and execution in separate sessions; commit DECISIONS.md before remote runs.
+      - Ask for .txt plans and PDF reports (you read in VS Code and as PDF).
+
+B6. How to read a Claude report in ten minutes.
+      1. the verdict box: pass/fail against which pre-registered rule?
+      2. is there a control arm, and did it fail where it should?
+      3. worst subject, not median
+      4. N, matched or not, noise or not
+      5. what it says it did NOT show
+      6. "how this could be wrong": if missing or untested, send it back
+      7. does the next-steps table name a decision for you?
+
+B7. Compute and time.
+    Batch fits (5.6x throughput); many small runs over one huge one; ~8 h budget rule, reduced
+    design otherwise; long arms on the remote machine with the log committed first.
+
+
+PART C -- ROADMAP
+=================
+
+C1. Goal 1: feasibility toward the clinic.
+    What "feasible" would have to mean, written now so it cannot drift:
+      (i)   the instrument recovers at least one regional parameter under realistic noise
+            and under a misspecified teacher
+      (ii)  it predicts held-out site / time window on real data better than a cheap baseline,
+            with a split-half noise ceiling to interpret the number
+      (iii) it detects a disease-sized parameter shift with acceptable test-retest
+            reliability, better than spectral/ERP features on the same recording
+      (iv)  the protocol fits a clinical session (sites, intensities, trials)
+
+    F0  Regional stress tests (now, ~2 weeks). Noise at 0.42 uV and realistic trial counts;
+        inverse crime removed (finer step, other integrator); 3 sites for 5 regions;
+        sigmoidal teacher with diffusive student, regional. Same thresholds as 2026-12-12.
+        Gate: >= 2 regions identified in every arm. Fail: record the limit; the paper still
+        stands with the caveat.
+    F1  Reproduce the real-data failure synthetically (2-4 weeks). Implement the held-out
+        protocols exactly (early-window fit then free run; leave-one-site-out), their metrics
+        (per-channel Pearson, GMFA). Matched first (the ceiling), then one mismatch at a time
+        in the teacher: regional excitability, bipolar current injection, the published
+        coupling with mean input p, SC noise, leadfield error, a non-cortical late component,
+        realistic noise. Question: which mismatch reproduces in-sample ~0.75 with held-out
+        ~0.1-0.2? That is what to fix.
+    F2  Real data (4-8 weeks, needs Ye). Leave-one-site-out on TMS-EEG and CCEP with the
+        cleaned pipeline, a nearest-condition baseline, an SC-spread baseline and the
+        split-half ceiling. If the multi-site intracranial dataset is accessible, test the
+        coverage rule: a regional parameter under each stimulated site versus the same
+        parameter at unstimulated sites.
+        Gate: held-out prediction beats the baselines; regional map stable across sessions.
+    F3  Clinical detectability simulation (parallel, needs no cohort). Healthy vs "disease"
+        synthetic cohorts (a shift in b, c3c4 or regional a; realistic between-subject spread;
+        the worst mismatch from F1). Fit, classify, AUC vs effect size; test-retest; compare
+        with spectral/ERP features. Also the modality question: PD/AD cohorts mostly have
+        resting EEG, which means fitting spectra, where none of our identifiability results
+        apply yet. Ask collaborators early what they collect; public resting-state datasets
+        (OpenNeuro PD and AD sets) allow a start.
+    F4  Minimum feasible protocol from the montage tool: fewest sites and intensities that
+        keep the target regions reportable.
+
+    Stop rules. If F1 finds no single mismatch explains the gap AND F2 does not beat the
+    baselines, the method is not clinic-ready in this form. That is a publishable negative
+    result and a reason to change the model class (resting-state spectra, or a different
+    coupling) rather than the fitter.
+
+C2. Goal 2: publications.
+    P1  Identifiability, findability and form robustness (paper_draft.pdf and
+        problem_formulation/report.pdf). Needs F0 rungs 2-3, the author list, and a citable
+        source for the real-data hold-out numbers. First.
+    P2  The attribution test (Part D): synthetic teachers where the local/network split of the
+        late response is known; fit with the published pipeline; apply the same virtual
+        lesions; score attribution across >= 20 equally good fits per teacher. Informative
+        either way, closest to the original authors' claims, best done with them. Second.
+    P3  Montage design for regional read-out: the coverage rule, the per-region result, the
+        scoring tool, a feasibility study for a clinical montage. Third; grows out of F0/F4.
+    P4  Methods note on pinning differentiable simulators (the self-term bug as a case study).
+        Could be P1's supplement.
+    Strategy: P1 first because it is nearly written; P2 is the collaborative one, offer it;
+    P3 is the one with product value.
+
+C3. Goal 3: product.
+    What it would be: the fitting pipeline with validation built in (multi-start, selection,
+    fixed seeds, saved config), a trust report per fit (which parameters and combinations are
+    identifiable, restart spread, stall warning, intervals), and a montage planner that scores
+    a proposed protocol before the session. "The model that tells you what it can and cannot
+    measure." The montage planner is the first product because it needs no patient data.
+    Preconditions for anything beyond the planner: F2 passes; interval coverage at network
+    scale exists; a defined, reportable set of quantities.
+    Not productizable, on current evidence: per-patient digital twins, claims about specific
+    synapses, per-edge connectivity maps.
+
+C4. Cadence.
+    Weekly: one decision from you, one study cycle from Claude, one DECISIONS entry.
+    Monthly: executive summary refresh; check the roadmap against A10 (is the effort still on
+    the biggest lever?).
+
+
+PART D -- WORKED EXAMPLE: THE VIRTUAL DISSECTION
+=================================================
+
+The question. The student model (JR network, diffusive coupling, global parameters) is
+certainly not the brain, and our crossover test says a wrong coupling form ruins most fitted
+parameters. Why did that mismatch not affect the virtual dissection in the 2023 and 2025
+papers, where in-silico suppression of connections removed the late TEP components (2023) and
+the excitability gradient (2025)?
+
+The answer in one line: the mismatch did not change what the dissection shows, because the
+dissection is a statement about the fitted model, and in this model class the result is close
+to guaranteed; what the mismatch changes is whether the statement transfers to the brain, and
+the dissection has no way to test that.
+
+Step 1. What a virtual dissection measures. Fit the model, then remove a set of connections and
+re-simulate. The result is a decomposition of the model's response into "would survive without
+these connections" and "would not". Any model that fits the data has such a decomposition, and
+removing delayed inputs always removes delayed echoes. The experiment always produces a result.
+
+Step 2. Apply A4: what else could the model have said? In a quiet JR column (no mean input, or
+a fitted operating point in the near-linear regime) the local response is a damped filter that
+rings for tens of milliseconds and then decays. Late activity (> 100 ms) cannot come from the
+column itself, so in that model class it must come from network echoes, and lesioning the
+network must remove it. Similarly, with global parameters the only way the 2025 model can
+express a regional gradient of excitability is through the connectome, so suppressing
+connections must flatten the gradient. In both cases the conclusion is the only one the model
+class allows. The data did not choose it; the parameterisation did. (Our single-node study
+adds the alternative: an active column near threshold rings locally for ~0.5 s, so the
+attribution depends on the operating point, i.e. on p and on the loop gains, which are the
+least identifiable parameters.)
+
+Step 3. Why the mismatch leaves the result intact. The result is robust in the way a tautology
+is robust. Fit quality cannot detect the problem either: we measured that a model can predict
+to 0.1% with loop gains 30% wrong, and that only k survives a wrong coupling form. So the
+fitted model used for the dissection may have the local/network balance wrong while fitting
+well, and nothing inside the paper's procedure would show it.
+
+Step 4. What would show it. Give the model the competing mechanism and let the data choose:
+a per-region excitatory rate under each stimulated site (our localisation result says that is
+identifiable precisely in the multi-site iES setting of the 2025 paper), then ask whether the
+gradient is carried by the regional parameter, by the connectome, or by both. Second, the
+attribution test (P2): build synthetic teachers where the late response is local in some and
+network-driven in others, fit with the published pipeline, apply the same lesions, and score
+how often the attribution is right across equally good fits. Third, the temporal and
+cross-site hold-outs: a model that cannot predict the late window on held-out data has not
+earned a claim about where the late window comes from.
+
+Step 5. The honest framing for discussion. The data-level findings of both papers (late
+components exist; high-order regions respond more strongly) stand on their own. What is at
+stake is which model-based inference the data support. "Recurrence can produce it" is shown;
+"recurrence does produce it" needs the competing mechanism to lose. That is a collaboration
+offer, not an accusation, and it is a paper either way.
+
+Note on sources: this reading uses the abstracts, our notes on eq. 11, and our own results.
+Check the methods sections for the exact lesion procedure and the fitted operating point
+before saying any of this in a meeting.
+
+
+PART E -- CHECKLISTS
+====================
+
+E1. Before a run
+    [ ] question stated as a decision          [ ] thresholds written, worst-subject rule
+    [ ] N, matched/mismatched, noise stated    [ ] control arm defined
+    [ ] compute within budget or reduced       [ ] simulator pinned by a passing test
+    [ ] DECISIONS.md committed if remote
+
+E2. Before believing a result
+    [ ] passes the pre-registered rule          [ ] control failed where it should
+    [ ] worst subject reported                  [ ] fresh cohort, no design choice on it
+    [ ] "how this could be wrong" tested        [ ] claims re-verified from saved results
+
+E3. Before a claim about the brain
+    [ ] identifiable, findable, form-robust (all three)      [ ] what else could the model
+    [ ] survives rung 2 and rung 3                               have said?
+    [ ] held-out test on real data beats baselines           [ ] operating point known
+
+E4. Before the clinic
+    [ ] detectability: AUC vs effect size, test-retest       [ ] beats cheap features
+    [ ] protocol feasible in a session                        [ ] intervals calibrated
+    [ ] modality matches what the cohort actually records
