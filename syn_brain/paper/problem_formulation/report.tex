@@ -1,0 +1,500 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!60!black]{hyperref}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+\title{\vspace{-1.5cm}What makes a fitted neural-mass parameter reportable?\\[2pt]
+       \large Identifiability, findability and coupling-form robustness in connectome-based\\
+       Jansen--Rit models of stimulation-evoked EEG}
+\author{[Authors]}
+\date{Draft, 12 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Connectome-based neural mass models fitted to stimulation-evoked EEG are increasingly used to draw
+mechanistic and regional conclusions, but whether their fitted parameters are recoverable has
+rarely been tested where the answer is known. We formulate the question as three properties a
+reported parameter must have: it must be \emph{identifiable} (the data constrain it),
+\emph{findable} (the fitting procedure reaches it from a realistic start) and \emph{form-robust}
+(it survives a wrong choice of inter-regional coupling equation). We measure all three in a
+synthetic teacher--student design: a Jansen--Rit network with known parameters on a
+Schaefer-200 connectome and a 62-channel leadfield generates responses to virtual stimulation,
+and a student of the same form is fitted by gradient descent through a differentiable simulator.
+In a single column only the stimulation gain and the excitatory synaptic rate are reliably
+identified at rest. At two nodes the coupling gain has a 0.75\% Cram\'er--Rao bound yet is
+recovered with 42--46\% error by every optimiser tried: the problem is identifiable but not
+findable. At ten nodes the same subjects recover it to 1.6\% and predict held-out stimulation to
+1.2\%, because each additional node contributes further delayed echoes. A sigmoidal coupling
+carries more information than diffusive (Laplacian) coupling but is fitted less well, and only
+the stimulation gain is robust to assuming the wrong form. For regional read-outs,
+identifiability follows the stimulus field rather than the connectome: one stimulation site
+resolves about one region, and a 50-node fit with one site per region recovers all five regional
+excitatory rates to 0.1\% while a single global rate fitted to the same data fails. Regional
+inference is therefore a stimulation-design problem whose feasibility can be scored before data
+are collected. All network results are noise-free and matched; we state what remains to be
+shown under noise, model mismatch and real data.
+\end{abstract}
+
+\section{Introduction}
+
+Whole-brain neural mass models (NMMs) placed on a diffusion-MRI connectome are a standard tool for
+interpreting the brain's response to focal stimulation, whether transcranial magnetic stimulation
+with EEG (TMS-EEG) or intracranial electrical stimulation \cite{david2003,momi2023,momi2025}.
+Gradient-based fitting through automatic differentiation has made subject-specific fits fast
+\cite{griffiths2022}, and published conclusions increasingly rest on the fitted values and on
+in-silico manipulation of the fitted models: late TMS-evoked components attributed to recurrent
+network feedback \cite{momi2023}, inhibitory parameters scaling cortical excitability
+\cite{momi2023}, and a cortical excitability gradient attributed to differential recurrence
+\cite{momi2025}.
+
+Such conclusions require the fitted parameters to mean something. A model that reproduces data
+well may do so with many different parameter sets \cite{gutenkunst2007,raue2009}, and validation
+in this literature is mostly reproduction of the training data. Where held-out tests have been
+run on real data, fitted models have predicted held-out time windows and held-out stimulation
+sites poorly (unpublished analyses). On real data three explanations of such a failure cannot be
+separated: the parameters are not identifiable, the fit did not find them, or the model is wrong.
+A synthetic design separates them, because the generating parameters are known.
+
+This paper makes three contributions. First, a problem formulation (Section~\ref{sec:problem})
+that splits ``is this parameter recoverable?'' into identifiability, findability and form
+robustness, each set by a different part of the measurement chain. Second, measurements of all
+three in a teacher--student design that scales from a single column to 100 nodes
+(Section~\ref{sec:results}). Third, two empirical regularities that turn regional inference into
+a montage-design problem that can be solved before data collection
+(Section~\ref{sec:design}).
+
+\section{Problem formulation}
+\label{sec:problem}
+
+\subsection{Forward model}
+
+For a stimulation condition $s$ (a site and an intensity) the sensor signal is
+\begin{equation}
+  y_s(t) \;=\; \mathbf{L}\,\big[E - I\big]\!\left(t;\ \theta_{\mathrm{g}},\ \theta_{\mathrm{R}},\ F,\ \mathcal{A},\ u_s\right) \;+\; \varepsilon_s(t),
+  \qquad s \in M,
+  \label{eq:forward}
+\end{equation}
+where $\mathbf{L}$ is the leadfield, $E - I$ the Jansen--Rit pyramidal potential at every node,
+$\theta_{\mathrm{g}}$ the global parameters, $\theta_{\mathrm{R}}$ region-wise copies of whichever
+parameters are allowed to vary across a partition of the cortex into regions, $F$ the
+inter-regional coupling equation, $\mathcal{A}$ the anatomy (structural connectome, tract
+lengths, leadfield), $u_s$ the stimulus field of condition $s$, and $\varepsilon_s$ measurement
+noise. The \emph{montage} $M$ is the set of conditions recorded in a session.
+
+The experimenter chooses $M$ (sites, intensities, number of conditions), the partition defining
+$\theta_{\mathrm{R}}$, and $F$. The anatomy, the noise and the session length that bounds $|M|$
+are given.
+
+\subsection{Three properties of a reportable parameter}
+
+Let $\varphi(\theta)$ be a scalar functional of the parameters: a global parameter, a regional
+copy, a product such as $c_1c_2$, or a contrast between two regions. Let $\tau$ be the accuracy a
+report requires.
+
+\begin{description}\itemsep2pt
+\item[Identifiable.] $\mathrm{CRB}(\varphi \,|\, M, F, \mathcal{A}, \sigma_\varepsilon) \le \tau$,
+  where CRB is the Cram\'er--Rao bound. It needs one Jacobian of Eq.~\eqref{eq:forward} per
+  montage, and no fitting or data.
+\item[Findable.] The fitting procedure, started where a real fit would start (population-nominal
+  values, no knowledge of the truth), reaches $|\hat\varphi - \varphi| \le \tau$.
+\item[Form-robust.] Both properties hold when the student's coupling equation $F'$ differs from
+  the teacher's $F$. The brain's $F$ is unknown, so a parameter that is accurate only under the
+  right $F$ cannot be reported without stating $F$.
+\end{description}
+
+\noindent A parameter is \textbf{reportable} if and only if all three hold
+(Figure~\ref{fig:schematic}). Identifiability is necessary but, as the results show, far from
+sufficient: a small bound has repeatedly failed to predict what a fit achieves.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/schematic.pdf}
+\caption{The measurement chain and the three conditions between a parameter and a report. The
+montage is a design variable, the coupling form a modelling choice, and the estimator a gradient
+search. Each condition is governed by a different part of the chain.}
+\label{fig:schematic}
+\end{figure}
+
+\subsection{The design problem}
+
+Given a budget $|M| \le S$ and a set of target regions, choose the montage and the partition
+that maximise the number of reportable regional parameters. In general this is a combinatorial
+search over sites and partitions. Section~\ref{sec:design} shows that two empirical regularities
+reduce it to a simple coverage rule.
+
+\section{Methods}
+\label{sec:methods}
+
+\paragraph{Model.} Each node is a Jansen--Rit column \cite{jansen1995} with excitatory and
+inhibitory synaptic rates $a, b$, connectivity constants $c_1$--$c_4$, stimulation gain $k$,
+global coupling gain $g$ and conduction velocity $\mu$ (delays are tract length over $\mu$); the
+synaptic gains $A, B$ and the maximal firing rate $v_{\max}$ are fixed because they are related to
+the others by exact scaling symmetries. Integration is forward Euler at 0.1\,ms with ten sub-steps
+per 1\,ms sample, input bounded by $\tanh(\cdot/500)$, and EEG $= 5\times10^{-4}\,\mathbf{L}(E-I)$.
+The implementation is a PyTorch port verified equal to a reference simulator to floating-point
+precision by regression test. A sample-and-hold of the instantaneous coupling self-term in an
+earlier version of the differentiable simulator manufactured a spurious high-gain instability
+that matched teacher--student tests cannot detect, because teacher and student share it; all
+results here use the corrected, test-pinned simulator.
+
+\paragraph{Coupling forms.} \emph{Diffusive} coupling, as in the reference implementation, is
+\begin{equation}
+  \mathrm{conn}_j \;=\; g\,\Big(\sum_k w_{jk}\,E_k(t-\tau_{jk}) \;-\; d_j\,E_j(t)\Big),
+\end{equation}
+linear in the pyramidal potential, unbounded, with a Laplacian self-term ($d_j$ the weighted
+degree). \emph{Sigmoidal} coupling, as written in \cite{momi2023} (eq.~11), is
+\begin{equation}
+  \mathrm{conn}_j \;=\; S\Big(\sum_{k\ne j} w_{jk}\,x_{k1}(t-\tau_{jk})\Big),
+\end{equation}
+bounded in $[0, v_{\max}]$, with no self-term; in that formulation it enters the excitatory
+population together with a mean input $p$. Because $g$ is a potential in one form and a firing
+rate in the other, the forms cannot be compared at a shared $g$. Each form is evaluated at its own
+operating point $g^\ast$, the most sensitive value of $g$ at which the network remains finite with
+the input bound removed ($g^\ast = 30$ diffusive, $100$ sigmoidal). An unconstrained sensitivity
+maximum selects near-divergent operating points and was rejected for that reason.
+
+\paragraph{Anatomy and stimulation.} Schaefer-200 parcellation \cite{schaefer2018} with the
+structural connectome, tract lengths and 62-channel leadfield distributed with \cite{momi2023}.
+Networks of $N$ nodes are sub-networks of it. The stimulus is a Gaussian spot on the cortex
+($\sigma = 10$\,mm) centred on the target parcel, so neighbouring parcels inside the spot receive
+part of the drive.
+
+\paragraph{Teachers and students.} Teacher parameters are drawn up to $\pm 50\%$ around nominal;
+the same seeds give the same global parameters at every $N$, so scale comparisons change only the
+network. Students start at nominal values and are fitted on $\log(\theta/\theta_{\mathrm{nom}})$
+with Adam (learning rate 0.03--0.04, cosine schedule, 300 iterations unless stated), relative mean
+squared error, many fits batched in one pass. Levenberg--Marquardt and a preconditioned
+trust-region method (scipy) were used as comparison optimisers at $N=2$. All network teachers are
+noise-free and use the same equations and time step as the student (``matched'').
+
+\paragraph{Identifiability.} We use central-difference Jacobians $J$ in log-parameter space, Fisher
+information $J^{\top}J/\sigma^2$ with $\sigma = 0.42\,\mu$V, and Cram\'er--Rao bounds from its
+pseudo-inverse, with parameters whose Jacobian column is zero to within round-off reported as
+having no information. A regional parameter is shared by its member nodes, so its Jacobian column
+is the sum of the member columns; one per-node Jacobian therefore scores every candidate
+partition of a montage.
+
+\paragraph{Criteria.} A parameter is \emph{identified} in a cohort if the median $|$relative
+error$|$ is $\le 10\%$ and the worst subject is $\le 25\%$; requiring both prevents a passing
+median from hiding a failing third of subjects. Held-out error is the relative r.m.s.\ error at
+stimulus amplitudes or sites never fitted. Thresholds were fixed before each experiment;
+exceptions are stated where they occur.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{A single column: what the data can contain}
+
+With a single pulse at rest only the stimulation gain $k$ (CRB 0.89\%) and the excitatory rate
+$a$ (2.5\%) are reliably identified; $b$ is weak (14\%) and $c_1$--$c_4$ are not identifiable
+(56--252\%). The loop strengths enter only as the products $c_1c_2$ and $c_3c_4$, and become
+identifiable only with multi-condition stimulation and when the column operates near firing
+threshold: a resting column is a near-linear filter in which the loops are invisible. A fit to the
+first 60\,ms with a perfect model and no noise predicts the rest of the response with 46--91\%
+error, reproducing the temporal hold-out failure seen on real data without any model mismatch.
+With a rich protocol, restarts, lowest-loss selection and a Laplace posterior, loop strengths are
+recovered in well-behaved active states with median error 7.5\% ($c_1c_2$) and 4.0\% ($c_3c_4$)
+and 96\% coverage of 90\% intervals across 24 synthetic subjects.
+
+\subsection{Two nodes are identifiable but not findable}
+\label{sec:scale}
+
+One connection between two parcels (true tract 164.8\,mm) tightens the bound on every shared
+parameter (3--13$\times$ for the loop gains) and makes $g$ and $\mu$ measurable (0.75\% and
+0.04\%, from no information at all in a single column). Gradient fitting nonetheless recovers $g$
+with 42--46\% median error and stalls from iteration $\sim$100 in 1000-iteration trajectories.
+No optimiser tried reaches the zero-residual optimum that exists by construction: Adam at two
+learning rates, Levenberg--Marquardt and a preconditioned trust-region method all halt between
+$5\times10^{-4}$ and $1.4\times10^{-2}$ in relative loss, two of them on their own convergence
+criteria. Started from the true parameters with $g$ 15\% off, Adam increases the loss in 9 of 12
+fits. The Fisher matrix is the Gauss--Newton Hessian, and its condition number rises from
+$2.5\times10^{5}$ (one node) to $2.4\times10^{6}$ (two nodes).
+
+\subsection{Scale restores findability}
+
+Repeating the experiment at $N=10$ on the same sixteen teachers improves every parameter
+(Table~\ref{tab:scale}, Figure~\ref{fig:scale}); $g$ goes from 44.7\% to 1.6\% and held-out
+prediction from 18.7\% to 1.2\%. Each additional node returns further delayed echoes of the
+stimulus to the sensors, and each echo adds information that makes the search tractable.
+
+\begin{table}[htbp]\centering\small
+\caption{Median $|$relative error$|$ (\%) over 16 teachers, all nine parameters fitted from
+nominal; same teachers at both scales, diffusive coupling, noise-free.}
+\label{tab:scale}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrrrr}
+\toprule
+ & $a$ & $b$ & $g$ & $c_1$ & $c_2$ & $c_3$ & $c_4$ & $\mu$ & $k$ & held-out\\
+\midrule
+$N=2$  & 2.4 & 33.2 & \textbf{44.7} & 43.5 & 56.0 & 12.3 & 27.9 & 2.2 & 2.3 & 18.74\\
+$N=10$ & 0.1 & 2.5  & \textbf{1.6}  & 9.8  & 11.6 & 7.9  & 8.2  & 0.1 & 0.0 & \textbf{1.19}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\linewidth]{figs/scale.pdf}
+\caption{(a) Median recovery error per parameter at $N=2$ and $N=10$; the dotted line is the
+10\% criterion. (b) Held-out prediction error per teacher. The same teachers recover every
+parameter better at ten nodes, and prediction improves 16$\times$.}
+\label{fig:scale}
+\end{figure}
+
+On a fresh cohort of sixteen teachers used for no design choice, fitting all nine parameters
+identifies $a$ and $k$ and predicts held-out amplitudes to 1.19\%; adding a loss-based quality
+gate that accepts 15 of 16 fits also identifies $\mu$ (the gate threshold was not fixed in
+advance). Fitting only $\{a, \mu, k\}$ with the other six held at nominal identifies the same
+three ($a$ 1.5\% / 18.8\%, $\mu$ 0.9\% / 4.2\%, $k$ 0.8\% / 10.8\%, median / worst) but predicts
+held-out data at 17.3\%: holding unidentified parameters at wrong values leaves an irreducible
+misspecification floor, which free parameters absorb even though their own values are
+meaningless.
+
+\subsection{Prediction and parameter recovery separate}
+
+Across ten-node fits, held-out error tracks the error in $g$ (Spearman $+0.89$) and not the error
+in the loop gains ($+0.09$ to $+0.26$). Held-out stimulation sites are predicted to 0.11\%
+(median, eight teachers) while the median $c_1c_2$ error is 10.4\%; one fit predicts to 0.12\%
+with $c_1c_2$ 29\% off. The loop gains compensate for one another, so their errors cost little in
+prediction. Good prediction is therefore not evidence of correct loop gains, and in-sample
+correlation is weaker still: in baseline fits the trained EEG correlation (0.985--0.995) barely
+exceeded that of the untrained model (0.979--0.997).
+
+\subsection{The coupling form: information and findability disagree}
+\label{sec:coupling}
+
+At its own operating point the sigmoidal form bounds all nine parameters below 10\% against six
+of nine for the diffusive form, resolving $c_1$--$c_4$ to 4.6, 5.7, 1.6 and 6.9\% where the
+diffusive form gives 12.1 and 11.8\% for $c_1$ and $c_2$. The diffusive coupling is linear in the
+pyramidal potential, so the degeneracy in which only $c_1c_2$ and $c_3c_4$ enter is exact there;
+a nonlinearity outside the sum breaks it. Fitted, the order reverses (Figure~\ref{fig:crossover}):
+matched diffusive fits identify $a$, $\mu$ and $k$ and predict held-out data to 4.1\%, matched
+sigmoidal fits identify only $k$ at 30.5\%, converge 52$\times$ worse and are 4$\times$ worse
+conditioned. Across all four teacher--student combinations only $k$ is identified every time
+($a$ 2/4, $\mu$ 1/4, $b$ and $c_1$--$c_4$ never). Assuming the sigmoidal form when the truth is
+diffusive raises held-out error 10.6$\times$.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.55\linewidth]{figs/crossover.pdf}
+\caption{Teacher coupling form against student coupling form, $N=10$, 16 teachers, each form at
+its own operating point. Assuming the wrong form costs 7--12$\times$ in prediction, and only $k$
+is identified in every cell.}
+\label{fig:crossover}
+\end{figure}
+
+\subsection{Localisation follows the stimulus field}
+\label{sec:local}
+
+With one stimulation site, $k$ has no information at any unstimulated node: the stimulus is zero
+there and its Jacobian column vanishes identically, so no optimiser, prior or recording length
+can recover it. Three sites make $k$ measurable at the newly stimulated nodes and sharpen the
+contrast between two nodes' excitatory rates 50$\times$, while the bound on the global rate
+improves only 3.3$\times$ for the same threefold increase in recording (Table~\ref{tab:local},
+Figure~\ref{fig:local}).
+
+\begin{table}[htbp]\centering\small
+\caption{Per-node Cram\'er--Rao bounds at $N=10$ for one and three stimulation sites.}
+\label{tab:local}
+\begin{tabular}{lrr}
+\toprule
+ & 1 site (node 0) & 3 sites (0, 3, 7)\\
+\midrule
+$a$ at node 3 & 3.38\% & \textbf{0.199\%}\\
+$a$ at node 7 & 18.5\% & \textbf{0.315\%}\\
+contrast $a_3 - a_7$ & 18.8\% & \textbf{0.373\%}\\
+$k$ at nodes 3, 7 & $\infty$, $\infty$ & \textbf{0.194\%, 0.298\%}\\
+global $a$, for scale & 0.493\% & 0.149\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\linewidth]{figs/localization.pdf}
+\caption{Per-node Cram\'er--Rao bounds at $N=10$, one site against three. Hatched bars have no
+information at all. $k$ is measurable only at stimulated nodes.}
+\label{fig:local}
+\end{figure}
+
+At $N=100$, across ten sites spanning a 9$\times$ range of structural degree, the most sensitive
+node is the stimulated parcel in all ten cases, and the number of nodes retaining 10\% of peak
+sensitivity is 1 (median) to 3 (maximum). Higher-degree sites are slightly \emph{worse} off-site
+(Spearman $-0.50$ between degree and best off-site sensitivity). Two nodes with identical
+connectivity to the same site differ 8$\times$ in sensitivity according to whether they lie inside
+the stimulus spot (Figure~\ref{fig:coverage}b). The number of regions resolvable at CRB
+$\le 10\%$ grows at 1--2 per added site without accelerating (Figure~\ref{fig:coverage}a), and a
+partition built by clustering correlated Jacobian columns outperforms an anatomical one (2.3\%
+against 134\% at a two-region split).
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/coverage.pdf}
+\caption{(a) Regions resolvable at CRB $\le 10\%$ against the number of stimulation sites,
+$N=100$, with one-per-site and two-per-site references. (b) Sensitivity relative to the stimulated
+parcel for two nodes with identical connectivity to one site, inside and outside the stimulus
+spot, and for a node at another site that lies inside its spot.}
+\label{fig:coverage}
+\end{figure}
+
+\subsection{Regional parameters are findable when each region is stimulated}
+\label{sec:regional}
+
+To test the coverage rule by fitting rather than by bound, a 50-node network was divided into
+five spatially contiguous regions using tract distances, with one stimulation site inside each.
+The student fitted a per-region excitatory rate plus the eight remaining global parameters (13 in
+total) for eight teachers with $\pm 50\%$ regional spread. All five regions are identified with
+median error 0.0--0.1\% and worst 0.2\% (Figure~\ref{fig:perregion}). A control fitting a single
+global rate to the same data identifies one region of five, and its final loss is 4800$\times$
+higher, so the regional signal is genuine rather than an effect of added parameters. A five-node
+region is recovered as well as a seventeen-node region: what matters is whether the region is
+stimulated, not its size.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/per_region.pdf}
+\caption{Per-region excitatory rate (blue) against one global rate fitted to the same data
+(orange); bars are the median over eight teachers and markers the worst teacher. Dotted and
+dashed lines are the identification criteria. Medians of 0.0\% are drawn at the axis floor.}
+\label{fig:perregion}
+\end{figure}
+
+\section{From results to design}
+\label{sec:design}
+
+Two regularities simplify the design problem of Section~\ref{sec:problem}.
+
+\begin{enumerate}\itemsep2pt
+\item \textbf{Illumination.} The identifiable region of a parameter is the cortex under the
+  stimulus, and resolvability grows by one or two regions per site, independent of connectivity.
+  Montage design is therefore spatial coverage: to read out $R$ regions, stimulate about $R$
+  well-separated sites. A partition cannot recover information that no site delivers, and a
+  proposed montage can be scored from a single per-node Jacobian before any recording.
+\item \textbf{Scale.} Findability failures that dominate two-node fits disappear at ten nodes.
+  Small networks are the hardest case, not a simplified version of the general one, and
+  conclusions about recoverability should always state $N$.
+\end{enumerate}
+
+\noindent Form robustness is not addressed by either. Figure~\ref{fig:scorecard} summarises the
+three conditions across settings.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figs/scorecard.pdf}
+\caption{Reportability by parameter and setting. Network and regional columns are matched,
+noise-free teachers. The two right-hand columns, form robustness and regional recovery, are where
+most open questions lie.}
+\label{fig:scorecard}
+\end{figure}
+
+\section{Discussion}
+
+\paragraph{Bounds gate; fits decide.} In three separate settings a favourable Cram\'er--Rao bound
+did not predict what a fit achieved: the coupling gain at two nodes, a centred rate coupling with
+excellent bounds, and the sigmoidal coupling here. The per-region fit is the first case in which
+the fit reached the bound, and its control arm is what makes the result interpretable. Bounds are
+valuable for ruling designs out; only fits can rule them in.
+
+\paragraph{The coupling equation is the decision montage design cannot absorb.} Only the
+stimulation gain survives a wrong coupling form. Any other reported parameter, regional or
+global, should state the coupling it assumes. The sigmoidal form has more information and worse
+conditioning, which is exactly the profile a better search would favour; its poor findability
+here may reflect our optimiser rather than the equation, and choosing between the forms on
+either bounds or matched fits alone would be premature.
+
+\paragraph{Implications for mechanistic and regional claims.} A fitted model that predicts well
+can carry loop gains that are tens of percent wrong, so conclusions drawn from loop gains, and
+from virtual lesions of fitted models, should be shown to hold across equally good fits.
+Regional differences are recoverable where regions are stimulated; regional claims at
+unstimulated sites, and claims about region-specific stimulation gain anywhere off-target, have no
+information behind them in this model class. Multi-site stimulation datasets, such as intracranial
+stimulation mapping with many sites per subject \cite{momi2025}, are the natural real-data test of
+the coverage rule.
+
+\paragraph{Limitations.}
+\begin{itemize}\itemsep1pt
+\item All network results use matched, noise-free teachers. Measurement noise, a finer-step
+  teacher with a different integrator, and model mismatch are untested at network scale.
+\item The regional result is one configuration: 50 nodes, five regions, one site per region,
+  eight teachers, and only the excitatory rate varies by region. Fewer sites than regions has not
+  been tested by fitting.
+\item The network model has no mean input, so nodes sit in a quiet, near-linear regime in which
+  the single-column results show the loop gains to be weakly visible. Fits to real data may sit
+  elsewhere.
+\item The effective radius is set by the assumed 10\,mm Gaussian stimulus spot; a different
+  field model rescales it, and the transferable statement is that the radius equals the spot
+  radius.
+\item Delays are read from a 1\,ms history buffer by linear interpolation, which ripples the loss
+  along $\mu$; smoother interpolation is a planned fix.
+\item No network posterior has been built, so interval coverage at network scale is unmeasured.
+\end{itemize}
+
+\paragraph{Open questions for the field.}
+\begin{enumerate}\itemsep1pt
+\item Which coupling equation do published whole-brain implementations integrate (bounded or
+  unbounded, with or without a self-term, coupling a potential or its derivative), and is the mean
+  input fitted?
+\item At what operating point do fitted subjects sit? Loop gains are invisible in a resting
+  column, so mechanistic conclusions about inhibition depend on it.
+\item How are fits selected and reported: number of restarts, spread of final losses, and
+  convergence checks?
+\item Which held-out tests (temporal window, stimulation site, intensity) should be standard, and
+  against which baselines and noise ceilings?
+\item Which regional quantity should ``excitability'' denote in the model so that it is
+  reportable? Coupling parameters are global and form-dependent, while the local excitatory rate
+  is regionally recoverable under a stimulated site.
+\item What stimulus-field model, and how many sites per session, are realistic for TMS and for
+  intracranial stimulation?
+\end{enumerate}
+
+\section{Conclusion}
+
+Whether a fitted neural-mass parameter is worth reporting depends on three separate conditions,
+and they are controlled by different parts of the experiment. Identifiability is set mainly by
+where one stimulates. Findability is set by network size and by the coupling form's conditioning,
+and fails badly in the smallest networks. Form robustness currently holds only for the stimulation
+gain. Under matched, noise-free conditions, a ten-node fit recovers the excitatory rate,
+conduction velocity and stimulation gain to about 1\%, and a fit with one stimulation site per
+region recovers regional excitatory rates to 0.1\%. Whether these results survive noise, model
+mismatch and real data is the next question, and the formulation here specifies what each of
+those tests must show.
+
+\section*{Code availability}
+\begingroup\raggedright
+
+Simulators, analysis and figure scripts are in the project repository (\code{syn\_brain/}): the
+scale study in \code{scripts/node1v2\_study.py} and \code{core\_study.py}, the coupling comparison
+in \code{coupling\_compare.py} and \code{coupling\_crossover.py}, localisation in
+\code{montage.py}, \code{effective\_radius.py} and \code{pernode\_crb.py}, the regional fit in
+\code{per\_region\_fit.py}, and Figures~\ref{fig:schematic}, \ref{fig:crossover},
+\ref{fig:coverage}, \ref{fig:perregion} and \ref{fig:scorecard} in
+\code{problem\_formulation\_figures.py}. Equivalence with the reference forward pass is enforced
+by \code{tests/test\_simulator.py} and \code{tests/test\_diffsim.py}.\par
+\endgroup
+
+\begin{thebibliography}{9}\small\itemsep1pt
+\bibitem{david2003} O.~David, K.~J.~Friston. A neural mass model for MEG/EEG: coupling and
+  neuronal dynamics. \emph{NeuroImage} 20:1743--1755, 2003.
+\bibitem{griffiths2022} J.~D.~Griffiths, Z.~Wang, et al. Deep learning-based parameter estimation
+  for neurophysiological models of neuroimaging data. \emph{bioRxiv} 2022.05.19.492664, 2022.
+\bibitem{gutenkunst2007} R.~N.~Gutenkunst et al. Universally sloppy parameter sensitivities in
+  systems biology models. \emph{PLoS Comput.\ Biol.} 3:e189, 2007.
+\bibitem{jansen1995} B.~H.~Jansen, V.~G.~Rit. Electroencephalogram and visual evoked potential
+  generation in a mathematical model of coupled cortical columns. \emph{Biol.\ Cybern.}
+  73:357--366, 1995.
+\bibitem{momi2023} D.~Momi, Z.~Wang, J.~D.~Griffiths. TMS-evoked responses are driven by
+  recurrent large-scale network dynamics. \emph{eLife} 12:e83232, 2023.
+\bibitem{momi2025} D.~Momi, Z.~Wang, et al. Stimulation mapping and whole-brain modeling reveal
+  gradients of excitability and recurrence in cortical networks. \emph{Nat.\ Commun.} 16:3222,
+  2025.
+\bibitem{raue2009} A.~Raue et al. Structural and practical identifiability analysis of partially
+  observed dynamical models by exploiting the profile likelihood. \emph{Bioinformatics}
+  25:1923--1929, 2009.
+\bibitem{schaefer2018} A.~Schaefer et al. Local-global parcellation of the human cerebral cortex
+  from intrinsic functional connectivity MRI. \emph{Cereb.\ Cortex} 28:3095--3114, 2018.
+\end{thebibliography}
+
+\end{document}

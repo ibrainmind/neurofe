@@ -1,7 +1,8 @@
 """Build reports/paper_draft.pdf -- the full paper draft, for circulation and comment.
 
-Renders syn_brain/paper/draft_v0.txt brought up to date with the 2026-11-27 simulator audit
-and its consequences. The text lives here (as in the other scripts/*_report.py) so that the
+Renders syn_brain/paper/draft_v0.txt brought up to date with the 2026-11-27 simulator audit,
+the node1v2 scale study, the coupling comparison, the localisation study and the per-region fit
+(all December 2026). The text lives here (as in the other scripts/*_report.py) so that the
 circulated PDF has a single source; draft_v0.txt now points at this script.
 
     PYTHONPATH=. .venv/bin/python -m syn_brain.scripts.paper_draft_report
@@ -16,7 +17,7 @@ from syn_brain.core.report_style import (BOX, CAP, H1, H2, SMALL, TITLE, VERDICT
                                          P, build, bullets, table)
 
 PDF = SYN_ROOT / "reports" / "paper_draft.pdf"
-TODAY = "2026-11-27"
+TODAY = "2026-12-12"
 
 
 def s_title(s):
@@ -24,19 +25,19 @@ def s_title(s):
                "stimulation-evoked EEG?", TITLE))
     s.append(P("A synthetic teacher&ndash;student analysis of gradient-based Jansen&ndash;Rit fitting",
                H2))
-    s.append(P(f"Draft v0.3 &middot; {TODAY} &middot; internal, for team comment &middot; "
+    s.append(P(f"Draft v0.4 &middot; {TODAY} &middot; internal, for team comment &middot; "
                "authorship and framing still to be agreed (section 8)", CAP))
 
     s.append(P(
         "<b>Status of this draft.</b> Sections 2.1&ndash;2.7 (single node) are complete and "
-        "stable; the numbers there have been through several rounds of internal checking and are "
-        "not expected to move. Section 2.8 (network) is <b>mid-revision</b>: on 2026-11-27 an "
-        "audit found that the differentiable simulator used for all network work deviated from "
-        "neurofe's own equations, and the network results are being re-derived. What that "
-        "invalidates, what survives, and what is currently running are all stated explicitly in "
-        "section 2.8 rather than quietly omitted. Sections 2.9 (real data) and 2.10 (network "
-        "uncertainty) are not started. Please read section 2.8 with that in mind; everything "
-        "else is ready for substantive comment.", BOX))
+        "stable. Section 2.8 (network) was <b>rewritten on 2026-12-12</b>: the simulator audit of "
+        "2026-11-27 is kept as a result, the network line was restarted from two nodes with a "
+        "corrected and test-pinned simulator, scaled to ten nodes, the coupling question was "
+        "settled by measurement rather than by choice, and a per-region fit at 50 nodes is the "
+        "first result in the study where a gradient fit reaches what the Fisher bound promised. "
+        "Every network number in this draft comes from the corrected simulator. Sections 2.9 "
+        "(real data) and 2.10 (network uncertainty) are not started. All network results are "
+        "matched, noise-free teachers (see 3.7).", BOX))
 
 
 def s_abstract(s):
@@ -69,19 +70,26 @@ def s_abstract(s):
         "and a Laplace posterior, loop strengths are recovered with calibrated uncertainty "
         "(median error 4&ndash;8%, 96% coverage of 90% intervals across 24 synthetic subjects)."))
     s.append(P(
-        "At network scale the picture is still being re-derived after a simulator audit "
-        "(section 2.8), but two findings appear robust to it. First, the published pipeline's "
-        "failures are largely failures of the <i>fitting procedure</i> &mdash; raw-valued "
-        "parameters, integer-cast delays, single-condition stimulation and single fits &mdash; "
-        "not evidence that network parameters are unrecoverable. Second, the <i>form</i> of the "
-        "inter-regional coupling is itself an identifiability and stability choice: a model whose "
-        "coupling form is wrong recovers E/I loop gains badly even when it fits the data about "
-        "as well, so coupling should be chosen on physiological grounds and then made "
-        "identifiable, not chosen because it is convenient to fit. Across the whole study the "
-        "recurring bottleneck is estimation rather than information: Fisher bounds repeatedly say "
-        "the answer is in the data while single gradient fits miss it.",))
-    s.append(P("[TODO] revise once the network gate is re-run under the corrected simulator "
-               "(section 2.8) and the network posterior exists.", CAP))
+        "At network scale three results reframe the single-node pessimism. First, the published "
+        "pipeline's failures are largely failures of the <i>fitting procedure</i> &mdash; raw-valued "
+        "parameters, integer-cast delays, single-condition stimulation and single fits &mdash; and "
+        "of a simulator discrepancy that a matched teacher&ndash;student test cannot see; with "
+        "those fixed, a ten-node network predicts held-out stimulation to ~1% and recovers the "
+        "stimulation gain, the excitatory rate and the conduction velocity to ~1%, while the loop "
+        "gains remain unidentified and must be fitted anyway (pinning them destroys prediction). "
+        "Second, the two-node system is <i>identifiable but not findable</i>: the coupling gain has "
+        "a 0.75% bound and no optimiser reaches it; at ten nodes the same teachers recover it to "
+        "1.6%, because every additional node returns another delayed echo. Third, the inter-regional "
+        "coupling form is an identifiability choice that cannot be read off the fit residual: the "
+        "published Laplacian and the paper's own sigmoid-wrapped form were compared at their own "
+        "operating points, and only the stimulation gain is robust to assuming the wrong one. "
+        "Finally, the identifiable region of a parameter map is the cortex under the coil: one "
+        "stimulation site resolves about one region, independent of connectivity, and a 50-node "
+        "fit with one site per region recovers all five regional excitatory rates to 0.1%. "
+        "Localisation is a stimulation-protocol design problem, and it can be scored before data "
+        "are collected.",))
+    s.append(P("[TODO] all network results are noise-free and matched; revise once the regional "
+               "stress tests (noise, inverse crime removed, fewer coils than regions) are run.", CAP))
 
 
 def s_intro(s):
@@ -263,167 +271,206 @@ def s_single_node(s):
 
 
 def s_network(s):
-    s.append(P("2.8&nbsp;&nbsp;Network scale&nbsp;&nbsp;[FIG 8]&nbsp;&nbsp;"
-               "<i>(under revision)</i>", H2))
+    s.append(P("2.8&nbsp;&nbsp;Network scale&nbsp;&nbsp;[FIG 8&ndash;10]", H2))
 
+    s.append(P("The simulator audit, kept as a result", H2))
     s.append(P(
-        "<b>Audit, 2026-11-27 &mdash; read before any number in this section.</b> "
         "<code>core/diffsim.py</code>, the differentiable simulator used for all network work, "
         "computed the Laplacian coupling &mdash; <i>including</i> its instantaneous self term "
         "&minus;g&middot;d<sub>i</sub>&middot;E<sub>i</sub> &mdash; once per 1 ms sample and held "
-        "it across the ten 0.1 ms Euler sub-steps. neurofe's own forward pass and "
-        "<code>core/simulator.py</code> recompute that term every sub-step; only the delayed "
-        "neighbour sum is held. The self term is a high-gain negative feedback loop, so holding it "
-        "turns it into a <i>delayed</i> one. Replaying the 8 gate teachers without the input "
-        "clip: 6 of 8 diverge at 56&ndash;72 Hz under the held version, 1 of 8 under neurofe's "
-        "semantics (teacher 3, genuine &mdash; it also diverges at a 10&times; finer step). "
-        "The deviation was undocumented and unintended.", VERDICT_BAD))
-
-    s.append(P("What the audit invalidates, and what survives", H2))
-    s.append(table([
-        ["Claim", "Status"],
-        ["&ldquo;Laplacian coupling has no bounded equilibrium above g &asymp; 750&ndash;1000; "
-         "the input clip is the only thing preventing divergence&rdquo;",
-         "<b>Retracted.</b> True of the held implementation, false of neurofe's semantics for "
-         "6 of the 7 teachers that diverged."],
-        ["Network Fisher bounds &ldquo;all &lt; 3% (g 0.003%, &mu; 0.003%)&rdquo;",
-         "<b>Retracted.</b> The artifact's ~60 Hz resonance was a strong, parameter-sensitive "
-         "signal, so Fisher information was partly reading a numerical artifact. Corrected "
-         "values below."],
-        ["8-subject gate medians (a 0.3%, k 0.7%, c3&middot;c4 4.2%, &mu; 0.4%, "
-         "c1&middot;c2 12%, g 27%)",
-         "<b>Pending re-run.</b> Teacher and student shared the artifact (an inverse crime), so "
-         "these describe a simulator that is not neurofe."],
-        ["&ldquo;The published pipeline's failure is mostly the fitting procedure&rdquo;",
-         "<b>Survives.</b> Rests on the raw-vs-log parameterisation, integer delays and "
-         "single-condition ablations, none of which involve the self term."],
-        ["&ldquo;A wrong coupling form gives wrong E/I estimates&rdquo; (mismatch test)",
-         "<b>Survives qualitatively</b>; the magnitude is confounded because the Laplacian "
-         "student was itself handicapped by the artifact. Re-run scheduled."],
-    ], [0.42, 0.58]))
-
-    s.append(P("The fix, and the process lesson", H2))
-    s.append(P(
-        "<code>diffsim.py</code> now recomputes the self term every sub-step. The deeper problem "
-        "was not the one line: <code>tests/test_simulator.py</code> pinned "
-        "<code>core/simulator.py</code> to neurofe at rtol 1e-4, but <b>nothing tested "
-        "<code>diffsim.py</code> against anything</b> &mdash; and <code>diffsim.py</code> produced "
-        "every network number in the study while a validated simulator sat unused beside it. "
-        "<code>tests/test_diffsim.py</code> now pins the two together; it was verified to fail "
-        "with the bug reintroduced (82% of samples mismatched). A looser "
-        "&ldquo;did it blow up&rdquo; guard did <i>not</i> catch the bug and was removed rather "
-        "than kept as false assurance."))
+        "it across the ten 0.1 ms Euler sub-steps; neurofe and <code>core/simulator.py</code> "
+        "recompute it every sub-step. The self term is a high-gain negative feedback loop, so "
+        "holding it turns it into a delayed one: 6 of 8 gate teachers diverged at 56&ndash;72 Hz "
+        "under the held version, 1 of 8 under neurofe's semantics (teacher 3, genuine). The "
+        "artifact's resonance was a strong, parameter-sensitive signal, so the pre-fix Fisher "
+        "bounds (g 0.003%) were reading numerics: corrected, g 1.3%, c2 7.7%. The pre-fix network "
+        "gate (a 0.3%, k 0.7%, g 27%) and the pre-fix coupling comparison are withdrawn. The input "
+        "clip hid the bug (largest observable difference 0.028 &micro;V with the clip on; 26.7&times; "
+        "with it off). <code>tests/test_diffsim.py</code> now pins diffsim to the reference "
+        "simulator at rtol 1e-4 and fails with the bug reintroduced; an explicit "
+        "<code>selfterm_hold</code> flag reproduces it on demand.", VERDICT_BAD))
     s.append(P(
         "<b>This belongs in the paper as a result, not an erratum.</b> A sample-and-hold of a "
         "high-gain term inside an otherwise standard integrator manufactured a g-dependent "
-        "instability that looked exactly like a property of the model &mdash; and a matched "
-        "teacher&ndash;student test cannot see it, because both sides share the error. That is a "
-        "concrete, generalisable hazard for every simulation-based fitting study, and an argument "
-        "for pinning any differentiable re-implementation to a reference implementation by test.",
-        BOX))
+        "instability that looked exactly like a property of the model, and a matched "
+        "teacher&ndash;student test cannot see it because both sides share the error. Pin any "
+        "differentiable re-implementation to a reference implementation by test. A second, "
+        "milder defect of the same family remains: the 1 ms delay buffer is read by linear "
+        "interpolation, which ripples the loss along &mu; with 1.26 ms spacing (no interior minima "
+        "once smoothed); cubic interpolation is the planned fix.", BOX))
 
-    s.append(P("Corrected identifiability, and the coupling comparison", H2))
+    s.append(P("What one connection does, and why two nodes are the hardest case", H2))
     s.append(P(
-        "Coupling form is a modelling choice with identifiability consequences, and the three "
-        "candidates cannot be compared at a common g: each has its own usable operating range. "
-        "The Laplacian's self term &minus;g&middot;d<sub>i</sub>&middot;E<sub>i</sub> is a node "
-        "self-inhibition proportional to its own connectivity, with no anatomical counterpart. "
-        "Rate-based (&ldquo;non-diffusive&rdquo;) coupling g&middot;&Sigma;<sub>j</sub> "
-        "w<sub>ij</sub> S(E<sub>j</sub>) transmits bounded firing rates instead, as real "
-        "inter-areal projections do &mdash; but S is positive, so each node carries a standing "
-        "drive g&middot;d<sub>i</sub>&middot;S<sub>0</sub> that saturates the network as g grows. "
-        "<i>Centred</i> rate coupling, g&middot;&Sigma;<sub>j</sub> w<sub>ij</sub> "
-        "(S(E<sub>j</sub>) &minus; S<sub>0</sub>), transmits only departures from rest: zero drive at "
-        "rest like the Laplacian, bounded like the rate form, and &mdash; because S<sub>0</sub> is a "
-        "constant rather than the node's own state &mdash; with no self-feedback loop."))
-    s.append(P(
-        "<b>An operating point is only usable if the gradient survives there.</b> The input clip "
-        "tanh(r<sub>E</sub>/U) bounds the dynamics, and wherever it saturates it also removes "
-        "d(loss)/d&theta;. We therefore report the clip's local gradient survival "
-        "sech&sup2;(r<sub>E</sub>/U) alongside every bound; a CRB measured where survival is low "
-        "is not attainable by gradient fitting. (A first version of this screen asked only "
-        "whether the dynamics were alive, and selected g = 2000 for every subject &mdash; deep "
-        "inside the saturated regime.)"))
+        "Rather than add analysis on top of a contested record, the network line was restarted "
+        "at the smallest system in which coupling exists: Schaefer parcels 0 and 199 (true tract "
+        "164.8 mm, true leadfield columns), with the one-node arm the same parcel alone. One "
+        "connection sharpens the bound on <i>every</i> shared parameter (c2 9&times;, c3 13&times;, "
+        "c4 10&times;) and takes g and &mu; from identically zero Jacobian columns to 0.75% and "
+        "0.040%. Yet Adam lands at 42&ndash;46% on g, stalls from iteration ~100 (1000-iteration "
+        "trajectories), and no optimiser tried &mdash; Adam at two learning rates, "
+        "Levenberg&ndash;Marquardt, preconditioned trust-region &mdash; reaches the zero-residual "
+        "optimum that exists by construction (noise-free, matched); two subjects terminate on "
+        "scipy's own criteria at provably non-optimal points. From the <i>true</i> parameters with "
+        "g 15% off, Adam raises the loss in 9 of 12 fits and sends c2 to +1300%. The two-node "
+        "problem is <b>identifiable but not findable</b>, and the estimate of g moves with the "
+        "learning-rate schedule, which is itself the finding."))
     s.append(table([
-        ["Coupling", "max g with<br/>survival &ge; 0.90", "a", "b", "g", "c1", "c2", "c3", "c4", "&mu;", "k"],
-        ["Laplacian (neurofe's)", "1000", "0.092%", "0.62%", "1.3%", "6.9%", "7.7%", "1.2%",
-         "2.9%", "0.11%", "0.088%"],
-        ["Rate-based, plain", "100", "0.1%", "0.64%", "0.68%", "1.1%", "1.9%", "0.56%", "1.7%",
-         "0.93%", "0.087%"],
-        ["Rate-based, centred", "200", "0.094%", "0.34%", "0.54%", "1.3%", "0.8%", "0.51%",
-         "1.5%", "0.48%", "0.086%"],
-    ], [0.19, 0.12, 0.077, 0.077, 0.077, 0.077, 0.077, 0.077, 0.077, 0.077, 0.077], font=6.8))
-    s.append(P("Cram&eacute;r&ndash;Rao bounds, nominal teacher, 10 nodes, tier S1, 8 sites "
-               "&times; 3 amplitudes, 0.42 &micro;V noise, corrected simulator &mdash; each "
-               "coupling evaluated at <i>its own</i> largest gradient-viable g. Centred coupling "
-               "is best or tied on every parameter except c1 (where plain rate coupling edges it, "
-               "1.1 vs 1.3%) and &mu; (where the Laplacian wins, 0.11 vs 0.48%). Against the "
-               "Laplacian &mdash; the arm that matters for the published pipeline &mdash; centred "
-               "coupling is 5&times; better on c1, 10&times; on c2, 2&times; on c4 and 2.4&times; "
-               "on g.", CAP))
+        ["Median |error|, 16 teachers, all 9 fitted", "a", "b", "g", "c1", "c2", "c3", "c4", "&mu;", "k",
+         "held-out"],
+        ["N = 2", "2.4%", "33.2%", "<b>44.7%</b>", "43.5%", "56.0%", "12.3%", "27.9%", "2.2%", "2.3%", "18.74%"],
+        ["N = 10", "0.1%", "2.5%", "<b>1.6%</b>", "9.8%", "11.6%", "7.9%", "8.2%", "0.1%", "0.0%", "<b>1.19%</b>"],
+    ], [0.26, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.11], font=6.9))
     s.append(P(
-        "Two cautions on that table. First, centred coupling at g = 1000 gives spectacular bounds "
-        "(c1 0.067%, c2 0.023%) but gradient survival there is 0.85 for the nominal subject and "
-        "0.09&ndash;0.15 for several drawn subjects: <b>those numbers are not attainable and are "
-        "not quoted as a result.</b> Second, all of this is Fisher information, and the single "
-        "most repeated lesson of this study is that good bounds do not imply successful recovery.",
-        CAP))
+        "Same sixteen teachers (<code>draw_teacher</code> bit-identical at both scales), same nine "
+        "global parameters, Laplacian coupling, corrected simulator, noise-free; only the network "
+        "changes. Every parameter improves and held-out prediction improves 16&times;. The "
+        "mechanism is the one the two-node bound showed: each extra node returns another delayed "
+        "echo and every echo adds information. We had been studying the hardest case and "
+        "mistaking it for the general one. [FIG 8]", CAP))
 
-    s.append(P("What the network results established before the audit, and still plausibly show", H2))
-    s.extend(bullets([
-        "<b>Baseline failure is real.</b> The published procedure at 10 nodes (neurofe's "
-        "<code>JansenRit.fit</code>, tier S1, 3 teachers, single site) recovered only k; &mu; "
-        "received no gradient at all (integer-cast delays); g, c1, c2 had gradients ~1e4 smaller "
-        "than a or k; b, c4 and std_in converged to the same values whatever the truth. EEG "
-        "Pearson after training was 0.985&ndash;0.995 against 0.979&ndash;0.997 untrained &mdash; "
-        "<i>Pearson barely depends on the parameters at all</i>.",
-        "<b>Estimation, not information, is the bottleneck.</b> In the 8-subject gate, subjects "
-        "whose fits failed had good Fisher bounds (teacher 3: c1 0.6% even with one site). "
-        "Failure tracked the subject's drawn stimulation gain k (Spearman &rho; of log k vs log "
-        "loss &minus;0.79, then &minus;0.95): a subject whose gain is low is under-driven by a "
-        "fixed protocol. Matching intensity per subject converged the two most extreme cases; "
-        "restarts took the worst subject's loss from 0.040 to 0.0017 (24&times;).",
-        "<b>Caveat on that calibration.</b> It used each subject's <i>true</i> gain, which real "
-        "data does not provide. The observable analogue is titrating intensity to a target "
-        "response, as clinical motor-threshold calibration already does &mdash; but as run, it is "
-        "a ground-truth leak and is reported as one.",
-    ]))
+    s.append(P("The identifiable core, against a pre-registered rule", H2))
+    s.append(P(
+        "The rule (fixed 2026-11-30, fresh cohort seeds 200&ndash;215 used for no design choice): "
+        "a parameter is IDENTIFIED iff median |error| &le; 10% and worst subject &le; 25%; WIN iff "
+        "&ge; 2 parameters identified in the realistic arm <i>and</i> that arm generalizes (held-out "
+        "&le; 5%). At N = 10 the nominated arm (core {a, &mu;, k} fitted, nuisance pinned at nominal) "
+        "identifies a 1.5% / 18.8%, &mu; 0.9% / 4.2%, k 0.8% / 10.8% but predicts held-out "
+        "amplitudes at 17.3%: <b>PARTIAL WIN</b>, reported unrounded. The arm the plan did not "
+        "nominate &mdash; all nine fitted freely from nominal, handed nothing &mdash; identifies a and "
+        "k ungated (a, &mu;, k under a quality gate that accepts 15/16 fits) and generalizes at "
+        "1.19%. Pinning the unidentifiable parameters leaves an irreducible misspecification floor; "
+        "free nuisance parameters absorb it even though their fitted values are meaningless. "
+        "<b>Fit everything; interpret little.</b> A one-dimensional &mu; scan before fitting (no "
+        "truth used) is a fix for the small-network pathology and roughly neutral at N = 10.", BOX))
 
-    s.append(P("Currently running / immediately next", H2))
-    s.extend(bullets([
-        "Training comparison under the corrected simulator: centred coupling, 8 subjects at their "
-        "own gradient-viable g (100&ndash;400), 8 restarts each, 300 iterations (~10 h). This is "
-        "the test of whether backprop approaches the corrected bounds.",
-        "Then the Laplacian reference arm, for the published-pipeline comparison table.",
-        "Then: re-run the coupling-mismatch test; network Laplace posterior; realistic teacher "
-        "(finer step, different integrator, sensor noise); tier S2 Fisher check; 20 nodes.",
-    ]))
+    s.append(P("Which coupling? Measured instead of chosen", H2))
+    s.append(P(
+        "neurofe ships g&middot;(&Sigma;<sub>k</sub> w<sub>jk</sub>E<sub>k</sub>(t&minus;&tau;) "
+        "&minus; d<sub>j</sub>E<sub>j</sub>(t)): linear in E, unbounded, with a self term that has no "
+        "anatomical counterpart. Momi 2023 eq. 11 specifies g&middot;S(&Sigma;<sub>k&ne;j</sub> "
+        "w<sub>jk</sub>E<sub>k</sub>(t&minus;&tau;)): sigmoid outermost, bounded in [0, v<sub>max</sub>], "
+        "no self term, and a mean input p that neurofe omits. That form had never been implemented "
+        "(it is not the rate-based form with the sigmoid inside the sum: S(&Sigma;) &ne; &Sigma;S). "
+        "It was added on 2026-12-11 with the four pre-existing modes verified bit-identical. Two "
+        "facts dictate the design: g is a potential in one form and a firing rate in the other, so "
+        "a shared g is meaningless (at neurofe's nominal g = 1000 with the clip off, Momi's coupling "
+        "is pinned at exactly v<sub>max</sub> with a ~1e-11 gradient); and an unconstrained argmax "
+        "of sensitivity chases divergence, so each form's g* is the most sensitive <i>clip-off "
+        "stable</i> operating point (Laplacian g* = 30, Momi g* = 100)."))
+    s.append(table([
+        ["Teacher &rarr; student (N = 10, 16 teachers, own g*)", "Identified", "Held-out", "Final loss"],
+        ["Laplacian &rarr; Laplacian", "3 (a, &mu;, k)", "4.1%", "7.6e-05"],
+        ["Momi &rarr; Momi", "1 (k)", "30.5%", "4.0e-03"],
+        ["Laplacian &rarr; Momi", "1 (k)", "43.5%", "&mdash;"],
+        ["Momi &rarr; Laplacian", "2 (a, k)", "48.2%", "&mdash;"],
+    ], [0.42, 0.2, 0.18, 0.2]))
+    s.append(P(
+        "Information: Momi's form resolves 9/9 parameters at CRB &le; 10% against the Laplacian's 6/9, "
+        "because the Laplacian is linear in E so the c1&middot;c2 / c3&middot;c4 product degeneracy is "
+        "exact there &mdash; the one structural non-identifiability in this study that no optimiser "
+        "could touch; a nonlinearity outside the sum breaks it. Fits: the opposite. Pre-registered "
+        "verdicts: <b>only k is robust to the wrong form</b> (4/4 cells; a 2/4, &mu; 1/4, b and "
+        "c1&ndash;c4 never); prediction fails under misspecification if the truth is Laplacian and "
+        "Momi is assumed (10.6&times;); the Laplacian is preferred because it wins both when it is "
+        "right (3 vs 1) and when it is wrong (2 vs 1). The verdict is provisional: Momi's matched "
+        "fits converge 52&times; worse and it is 4&times; worse conditioned, so 'Momi is worse' may "
+        "be a statement about our search. Choosing it on its bound would repeat this study's "
+        "central mistake. [FIG 10]", CAP))
+
+    s.append(P("Localisation: identifiability follows the coil, not the connectome", H2))
+    s.append(P(
+        "The nine parameters above are global. Whether EEG can place a parameter in a region is a "
+        "Cram&eacute;r&ndash;Rao question answerable before fitting, and a structural shortcut makes it "
+        "cheap: a region parameter is shared by its members, so its Jacobian column is the sum of "
+        "the member columns (verified to 1e-7), and one per-node Jacobian per montage scores every "
+        "candidate partition. 'How many regions?' is a measurement, and it is the same question as "
+        "'where do we stimulate'."))
+    s.append(table([
+        ["Per-node CRB, N = 10", "1 site (node 0)", "3 sites (0, 3, 7)"],
+        ["a @ node 3", "3.38%", "<b>0.199%</b>"],
+        ["a @ node 7", "18.5%", "<b>0.315%</b>"],
+        ["contrast (a@3 &minus; a@7)", "18.8%", "<b>0.373%</b>"],
+        ["k @ nodes 3, 7", "&infin;, &infin;", "<b>0.194%, 0.298%</b>"],
+        ["global a (for scale)", "0.493%", "0.149%"],
+    ], [0.4, 0.3, 0.3]))
+    s.append(P(
+        "With one coil, k is structurally unmeasurable at every unstimulated node (zero stimulus mask, "
+        "identically zero Jacobian column): no optimiser, prior or recording length can manufacture "
+        "it. Three sites take k@3, k@7 from &infin; to 0.2&ndash;0.3% and sharpen the a contrast "
+        "50&times;, while the global bound improves only 3.3&times; over the same threefold recording: "
+        "illumination, not data volume. [FIG 9]", CAP))
+    s.append(P(
+        "<b>Effective radius</b> (N = 100, parameter a, 10 sites spanning a 9&times; range of SC degree): "
+        "peak sensitivity is at the stimulated parcel in 10/10 sites; nodes retaining &ge; 10% of "
+        "peak: min 1, median 1, max 3. The hub hypothesis is refuted and inverted (Spearman of SC "
+        "degree vs best off-site sensitivity &minus;0.50). The decisive dissociation: two nodes with "
+        "identical connectivity to a site (SC 0.023) differ 8&times; in sensitivity according to "
+        "whether they lie inside the Gaussian stimulus spot. Resolvable regions at CRB &le; 10% "
+        "grow at ~1&ndash;2 per site (1 &rarr; 2, 2 &rarr; 3, 4 &rarr; 8, 8 &rarr; 15) and do not "
+        "accelerate; a data-driven partition from Jacobian confusability beats the anatomical one "
+        "(2.3% vs 134% at a two-region split). Caveat: the radius is set by the 10 mm Gaussian spot "
+        "in <code>anatomy.site_weights</code>; the transferable claim is 'radius = spot radius'."))
+
+    s.append(P("Per-region fitting reaches the bound", H2))
+    s.append(table([
+        ["Region (nodes, site)", "Regional arm: median / worst", "", "Global-a control: median / worst", ""],
+        ["0 (10, 43)", "0.1% / 0.2%", "ID", "8.3% / 17.0%", "ID"],
+        ["1 (9, 33)", "0.0% / 0.2%", "ID", "13.5% / 69.5%", "&mdash;"],
+        ["2 (17, 20)", "0.0% / 0.2%", "ID", "17.1% / 27.9%", "&mdash;"],
+        ["3 (9, 21)", "0.1% / 0.2%", "ID", "10.7% / 39.8%", "&mdash;"],
+        ["4 (5, 35)", "0.1% / 0.2%", "ID", "16.7% / 25.8%", "&mdash;"],
+        ["regions IDENTIFIED", "<b>5/5 SUCCESS</b>", "", "1/5 FAIL", ""],
+        ["final loss, median", "6.90e-06", "", "3.34e-02 (4800&times; worse)", ""],
+    ], [0.24, 0.26, 0.08, 0.32, 0.1]))
+    s.append(P(
+        "N = 50, five spatially contiguous regions from the true tract-distance matrix, one site per "
+        "region (the exchange rate the montage study measured), per-region a plus the 8 remaining "
+        "global parameters = 13, 8 teachers with &plusmn;50% regional spread, 300 Adam iterations, "
+        "noise-free, thresholds fixed before running (median &le; 10% and worst &le; 25%; success at "
+        "&ge; 2 regions). Every region recovers with no straggler &mdash; the failure mode that killed "
+        "every earlier gate. The control carries the result: the teachers' regional spread is wide "
+        "enough that a single global a lands at 8&ndash;17% and nearly passes the bar (region 0 does, "
+        "by luck of the draw); the 4800&times; loss gap shows the regional information is real. "
+        "A 5-node region recovers as well as a 17-node one: size does not matter, having a coil on "
+        "it does. This confirms the effective-radius result by <i>fitting</i> rather than by a bound, "
+        "the step this study has repeatedly found to fail. It is the best possible case (noise-free, "
+        "inverse crime, one coil per region) and establishes identifiable <i>and</i> findable when "
+        "each region is directly stimulated, not survival under noise, misspecification or fewer "
+        "coils than regions.", CAP))
 
     s.append(P("2.8b&nbsp;&nbsp;Does teacher&ndash;student learning generalize?", H2))
     s.append(table([
-        ["Generalize to&hellip;", "Single node", "10-node network"],
+        ["Generalize to&hellip;", "Single node", "Network (corrected simulator)"],
         ["Other amplitudes / pulse shapes (whole response)",
-         "yes: 0.5&ndash;5% at rest; up to 24% active", "&mdash;"],
+         "yes: 0.5&ndash;5% at rest; up to 24% active",
+         "N = 10: 1.19% (all 9 fitted); 17% with nuisance pinned; 18.7% at N = 2"],
         ["Other stimulation sites (whole response)", "&mdash;",
-         "yes when the fit converges: 2&ndash;8% (pilot) [re-run pending]"],
+         "yes: 0.11% median, 8 teachers, 4 held-out sites (2 of 8 teachers at 2&ndash;5%)"],
         ["The late response (&gt;~60 ms)",
          "<b>no</b>: 5&ndash;30% even on training stimuli; 46&ndash;91% trained on the early "
-         "window only", "not yet tested"],
+         "window only", "0.40% held-out late window vs 0.70% analytic floor; the pre-fix failure "
+                        "was mostly the simulator bug"],
+        ["Under the wrong coupling form", "&mdash;",
+         "<b>no</b> if the truth is Laplacian and Momi is assumed (4.1% &rarr; 43.5%)"],
         ["Another brain state", "<b>no</b>: 15&ndash;30% (late window)", "not tested"],
-    ], [0.3, 0.37, 0.33]))
+    ], [0.28, 0.32, 0.4]))
     s.append(P(
-        "Reading: fits generalize for whatever depends on well-identified quantities "
-        "(stimulation gain, time constants, and at network scale the global parameters), and fail "
-        "for whatever depends on poorly identified loop parameters &mdash; which is precisely the "
-        "late response, the component that carries the published mechanistic claims. The "
-        "late-window test at network scale is the decisive open experiment.", CAP))
+        "Reading: prediction and parameters have fully separated. Held-out error tracks g "
+        "(Spearman +0.89) and not the loop gains (+0.09 to +0.26); a fit can predict held-out sites to "
+        "0.12% with c1&middot;c2 29% off. The loop gains compensate for one another, so their error "
+        "is nearly free in prediction, whereas an error in g shows up directly. Benign for a "
+        "predictor, fatal for reading loop gains as biology. The late-window cost-function "
+        "hypothesis (the late window carries the loop-gain information yet receives 7% of a plain "
+        "MSE loss) was real but not binding: plain MSE already reaches the information floor, and "
+        "a per-window loss is 2&times; worse.", CAP))
 
-    s.append(P("2.9&nbsp;&nbsp;Real data&nbsp;&nbsp;[FIG 9]&nbsp;&nbsp;[TODO]", H2))
+    s.append(P("2.9&nbsp;&nbsp;Real data&nbsp;&nbsp;[TODO]", H2))
     s.append(P(
         "Ye's temporal and cross-site hold-out on the public TMS-EEG dataset (and CCEP), run with "
         "the published procedure <i>and</i> with the cleaned-up fitting. This is the decisive "
-        "test: if held-out sites transfer with the cleaned-up fitting, the published pipeline's "
-        "choices caused the real-data failures; if not, model misspecification is implicated."))
+        "test: the matched synthetic benchmark has saturated (held-out sites to 0.1%), so synthetic "
+        "matched conditions can no longer distinguish a good pipeline from a bad one; only "
+        "misspecification (teacher &ne; student) and real data remain informative."))
 
     s.append(P("2.10&nbsp;&nbsp;Uncertainty-aware estimation&nbsp;&nbsp;[partly TODO]", H2))
     s.append(P(
@@ -444,9 +491,12 @@ def s_discussion(s):
         ["<b>Conditional</b>", "loop strengths &mdash; only as products, only in an active state, "
          "only with multi-condition stimulation; then recoverable with calibrated uncertainty in "
          "well-behaved states, but not when excitation dominates"],
-        ["<b>In networks</b>", "global parameters including coupling and conduction velocity are "
-         "determined by multi-site, multi-intensity data; in practice recovered for most subjects "
-         "once intensity is matched and fits are restarted; g and c1&middot;c2 remain hardest"],
+        ["<b>In networks</b>", "at ten nodes, a, &mu; and k to ~1% and held-out prediction to ~1% "
+         "when all nine parameters are fitted; g to 1.6% (44.7% at two nodes); loop gains 8&ndash;12% "
+         "median with failing worst cases; only k survives a wrong coupling form"],
+        ["<b>Regionally</b>", "the excitatory rate a under each stimulated site (5/5 regions to 0.1% "
+         "with one coil per region, noise-free); k is structurally absent away from a coil; the "
+         "resolvable map is the stimulated map"],
         ["<b>Never</b>", "synapse strength vs number (A, B vs c's); maximum firing rate; the "
          "c1-vs-c2 split"],
     ], [0.17, 0.83]))
@@ -460,26 +510,31 @@ def s_discussion(s):
 
     s.append(P("3.3&nbsp;&nbsp;Estimation, not information, is the recurring bottleneck", H2))
     s.append(P(
-        "At every scale &mdash; single node in hard states, network across subjects &mdash; "
-        "Fisher bounds said the answer was in the data while single fits missed it. Two practical "
-        "levers fixed it: stimulation intensity matched to the subject, and restarts with "
-        "lowest-loss selection, topped with a posterior for honest intervals. "
-        "System-identification initialisation (subspace methods, impulse-response realisation on "
-        "the near-impulse TMS response) and multiple shooting are candidate cheaper remedies. "
-        "[TODO: test]"))
+        "At every scale &mdash; single node in hard states, two nodes for g, Momi's coupling form "
+        "at ten nodes &mdash; Fisher bounds said the answer was in the data while gradient fits "
+        "missed it, and twice a Fisher ranking of model forms (centred coupling, Momi's form) failed "
+        "to predict trained performance. Bounds gate; fits decide. Three levers helped: stimulation "
+        "intensity matched to the subject, restarts with lowest-loss selection, and &mdash; the "
+        "largest &mdash; scale, since each additional node adds information that makes the search "
+        "tractable. The two-node case is identifiable but not findable with any optimiser tried; "
+        "at ten nodes the same problem is routine. Multi-start and best-iterate selection remain "
+        "the lever for Momi's form. [TODO: test]"))
 
     s.append(P("3.4&nbsp;&nbsp;Model-form choices are identifiability choices", H2))
     s.append(P(
         "The coupling comparison (section 2.8) makes a point that generalises beyond this model "
-        "family. The Laplacian coupling in the published pipeline contains a node self-inhibition "
-        "term with no anatomical counterpart; a rate-based form is more defensible biologically "
-        "and, once centred, also better conditioned for identification. But the direction of the "
-        "argument matters: a coupling form should be chosen because it is physiologically right "
-        "and <i>then</i> made identifiable, not chosen because it is easier to fit. Our own "
-        "mismatch test is the reason &mdash; a student whose coupling form is wrong fits the data "
-        "about as well while recovering the E/I loop gains badly. Convenient-to-fit and "
-        "right-about-the-brain are different criteria, and only one of them is checkable from the "
-        "fit residual."))
+        "family. The published Laplacian is linear in the coupled potential, which makes the "
+        "c1&middot;c2 / c3&middot;c4 product degeneracy exact and leaves the loop gains "
+        "structurally unresolvable; the paper's own sigmoid-wrapped form breaks that degeneracy and "
+        "carries more information, yet delivers fewer answers under gradient fitting because it is "
+        "worse conditioned. Neither the bound nor the fit residual settles the choice: a student "
+        "with the wrong coupling form fits about as well while recovering a, &mu; and the loop "
+        "gains differently, and only the stimulation gain is robust across all four "
+        "teacher&ndash;student cells. The practical consequence is that any reported parameter "
+        "other than k must state the coupling form it assumes, and that the form should be "
+        "chosen on physiological grounds and then made findable (operating point, search), "
+        "not chosen because it is convenient to fit."))
+
 
     s.append(P("3.5&nbsp;&nbsp;Implications for published mechanistic conclusions", H2))
     s.extend(bullets([
@@ -514,17 +569,21 @@ def s_discussion(s):
 
     s.append(P("3.7&nbsp;&nbsp;Limitations", H2))
     s.extend(bullets([
-        "Network results are mid-revision after the simulator audit; the corrected gate is "
-        "running at the time of writing.",
-        "Network work so far is tier S1, matched noise-free teacher (the &ldquo;inverse "
-        "crime&rdquo; &mdash; same code and time step), whole-window metrics only, and amplitude "
-        "calibration that used the true gain.",
-        "Protocol feasibility: the network design uses 8 sites &times; 3 intensities (24 "
-        "conditions), a long session in practice; the single-node RICH protocol includes "
-        "injection into inhibitory cells, which TMS cannot target selectively. A minimum feasible "
-        "protocol is future work.",
-        "Misspecification rungs R2&ndash;R6 (teacher and student differing in form) not yet run.",
-        "One optimizer family (Adam) for the main results.",
+        "All network, scale, coupling, localisation and per-region results are matched, noise-free "
+        "teachers (the &ldquo;inverse crime&rdquo; &mdash; same equations and time step), whole-window "
+        "metrics except where stated. Noise, a finer-step different-integrator teacher, and "
+        "misspecification of the regional fit are the next tests, in that order.",
+        "The per-region result is one configuration: 50 nodes, 5 regions, one coil per region, 8 "
+        "teachers, parameter a only. Fewer coils than regions is untested by fitting.",
+        "The effective radius depends on the 10 mm Gaussian stimulus spot; a different TMS field "
+        "model rescales it.",
+        "The Laplacian-vs-Momi fit comparison may reflect our optimiser rather than the forms; "
+        "it is provisional on a multi-start re-test.",
+        "Protocol feasibility: 8 sites &times; 3 intensities (24 conditions) is a long session; the "
+        "single-node RICH protocol injects into inhibitory cells, which TMS cannot target. A minimum "
+        "feasible protocol is future work.",
+        "No network posterior yet; interval coverage at network scale is unmeasured. One optimizer "
+        "family (Adam) for the main results, with LM and trust-region only at two nodes.",
         "Neural mass models lump cell types; biological readings of parameters are approximate.",
     ]))
 
@@ -568,27 +627,34 @@ def s_back(s):
         ["Loss predicts accuracy", "&rho; 0.09 (single pulse) vs 0.83 (RICH)"],
         ["Laplace posterior, 24 subjects", "error 7.5% / 4.0%; coverage 96%; bias &minus;6% / &minus;3%"],
         ["10-node CRB, corrected sim, Laplacian", "all &lt; 8% (c1 6.9%, c2 7.7%, g 1.3%, &mu; 0.11%)"],
-        ["10-node CRB, corrected sim, centred coupling", "all &lt; 1.5% (c1 1.3%, c2 0.8%, g 0.54%)"],
-        ["Network failure vs subject gain k", "Spearman &rho; &minus;0.79, then &minus;0.95"],
-        ["Restarts on worst subject", "loss 0.040 &rarr; 0.0017 (24&times;)"],
+        ["Two nodes: g CRB vs recovered", "0.75% vs 42&ndash;46%, stalled; no optimiser converges"],
+        ["Scale, same 16 teachers", "g 44.7% &rarr; 1.6%; held-out 18.74% &rarr; 1.19%"],
+        ["10-node identified core (all 9 fitted)", "a, &mu;, k to ~1%; loop gains 8&ndash;12% median"],
+        ["Pinning nuisance at nominal", "held-out 17% vs 1.2% free"],
+        ["Held-out sites, matched, corrected sim", "0.11% median; late window 0.40% vs 0.70% floor"],
+        ["Coupling crossover", "only k robust (4/4); Laplacian 3 vs Momi 1 identified; Momi 9/9 vs 6/9 on bounds"],
+        ["Effective radius, 10 sites", "nodes &ge; 10% of peak: min 1, median 1, max 3; hub &rho; &minus;0.50"],
+        ["Localisation, 1 &rarr; 3 sites", "a contrast 18.8% &rarr; 0.373%; k@3,7 &infin; &rarr; 0.19%, 0.30%"],
+        ["Per-region fit, N = 50, 5 coils", "5/5 regions 0.0&ndash;0.1% median, 0.2% worst; control 4800&times; worse"],
     ], [0.44, 0.56]))
-    s.append(P("Single-node rows are stable. Network rows are the corrected Fisher bounds; the "
-               "corresponding recovery numbers are being re-measured (section 2.8).", CAP))
+    s.append(P("Single-node rows are stable. Network rows are all from the corrected, test-pinned "
+               "simulator, matched and noise-free (section 2.8).", CAP))
 
     s.append(P("6&nbsp;&nbsp;Open work before submission", H1))
     s.append(table([
         ["#", "Item", "Estimate"],
-        ["1", "Network gate under the corrected simulator (running); late-window and per-site "
-              "metrics", "~1 day"],
-        ["2", "Laplacian reference arm for the published-pipeline comparison table", "~10 h"],
-        ["3", "Re-run the coupling-mismatch test; observable amplitude calibration", "2&ndash;3 d"],
-        ["4", "Realistic teacher (finer step, different integrator, sensor noise)", "2&ndash;3 d"],
-        ["5", "Network Laplace posterior; tier S2 Fisher check at 10 nodes", "1 wk"],
-        ["6", "Real-data section: Ye's hold-out analyses, published vs cleaned-up fitting",
+        ["1", "Per-region fit under measurement noise; then with the inverse crime removed (finer "
+              "step, different integrator); then with fewer coils than regions", "2&ndash;3 d"],
+        ["2", "Regional misspecification crossover (Momi teacher, Laplacian student)", "1 d"],
+        ["3", "Cubic delay interpolation in diffsim, pinned by test", "hours"],
+        ["4", "Multi-start re-test of Momi's form at 10 nodes; revisit the coupling verdict", "1 d"],
+        ["5", "Network Laplace posterior; observable amplitude calibration", "1 wk"],
+        ["6", "Ye's protocols on synthetic data, then one misspecification at a time", "2&ndash;3 wk"],
+        ["7", "Real-data section: Ye's hold-out analyses, published vs cleaned-up fitting",
               "1&ndash;2 wk"],
-        ["7", "Single-node loose ends: winner's-curse bias; calibration in harder states", "1 wk"],
-        ["8", "Literature review and positioning", "1 wk"],
-        ["9", "Figure production from existing results", "1 wk"],
+        ["8", "Single-node loose ends: winner's-curse bias; calibration in harder states", "1 wk"],
+        ["9", "Literature review and positioning; figure production (FIG 8&ndash;10 exist in "
+              "paper/node1v2/figs)", "1&ndash;2 wk"],
         ["10", "Authorship, framing, whether to coordinate with the original authors", "&mdash;"],
     ], [0.05, 0.75, 0.2]))
 
@@ -605,12 +671,15 @@ def s_back(s):
         ["6", "Brain state: operating point, bifurcations, E/I map with CRB overlay, hysteresis",
               "exists"],
         ["7", "Loss&ndash;accuracy relation; hard bounds; Laplace calibration z-scores", "exists"],
-        ["8", "Network: baseline failure; CRB by coupling with gradient viability; recovery; "
-              "held-out sites", "<b>TODO</b> (plot)"],
-        ["9", "Real-data hold-out", "<b>TODO</b>"],
+        ["8", "Scale: per-parameter error at N = 2 vs 10; held-out per teacher (fig8_scale)", "exists"],
+        ["9", "Localisation: per-node CRB, one site vs three; effective radius; per-region recovery "
+              "(fig9_localization; per-region panel TODO)", "exists / <b>TODO</b>"],
+        ["10", "Coupling: operating points, bounds by form, crossover matrix (fig10_coupling)", "exists"],
+        ["11", "Real-data hold-out", "<b>TODO</b>"],
     ], [0.06, 0.64, 0.3]))
-    s.append(P("Supplement: the simulator audit and regression test; integrator-step checks; "
-               "per-subject robustness; noise; 12-parameter fits.", CAP))
+    s.append(P("Supplement: the simulator audit and regression test; the two-node optimiser study "
+               "(figs 1&ndash;7 of paper/node1v2); integrator-step checks; per-subject robustness; "
+               "noise; 12-parameter fits.", CAP))
 
     s.append(P("8&nbsp;&nbsp;Possible companion paper: the attribution test", H1))
     s.append(P(
@@ -656,8 +725,8 @@ def main():
     s_network(s)
     s_discussion(s)
     s_back(s)
-    build(s, PDF, "JR identifiability - paper draft v0.3",
-          f"syn_brain - paper draft v0.3 - {TODAY} - internal, for team comment")
+    build(s, PDF, "JR identifiability - paper draft v0.4",
+          f"syn_brain - paper draft v0.4 - {TODAY} - internal, for team comment")
 
 
 if __name__ == "__main__":
