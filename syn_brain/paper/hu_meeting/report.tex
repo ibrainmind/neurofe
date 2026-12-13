@@ -30,7 +30,9 @@ deal on the recording side: from the same stimulation events, depth recording id
 of seven sites was stimulated on $96.5\%$ of single trials against $59.6\%$ for scalp.
 \textbf{The practical consequence} is that what survives model error is \emph{ranking}, not
 values --- which is exactly what a prodromal screen needs, and not what intervention planning
-needs.
+needs. \textbf{(3)~Both results land directly on Zheng Wang's observer--controller framework},
+whose cortical drift may be a normalized Laplacian and whose in-silico lesion analysis is the
+same operation where we measured the sign to invert.
 \end{keybox}
 
 \section{What we understand the PD programme to be, and why these two questions}
@@ -158,6 +160,65 @@ not better ($\rho=-0.50$ between structural degree and off-site sensitivity). Un
 region your parameters describe --- an argument for individualised field modelling in any TMS
 study meant to be regional.
 
+
+\section{How this meets Zheng Wang's observer--controller framework}
+
+Having now read the \code{literature/} set, the two lines of work are closer than they looked.
+
+\paragraph{What that framework does.} Cortex is a linear plant with drift $A_c$ built from
+cortico-cortical SC; thalamus and basal ganglia act as an \emph{anatomical observer--controller}
+that senses cortex through cortex$\rightarrow$subcortex SC and corrects it through
+subcortex$\rightarrow$cortex SC. Coupled LQR/LQE Riccati solutions give a cortical feedback gain
+$K_c$ and a subcortical observer gain $K_s$, and the closed loop
+$A_{cl}=A_c+B_cK_c-K_sB_s^\top$ has a stationary covariance that is compared against empirical
+FC across HCP subjects. The sleep digital-twin deck applies the same machinery to EEG, with
+\emph{Regulation Effort Index} $\|K\|$ and \emph{Observer Efficiency Index} $\|L\|$ as its two
+biomarkers --- i.e.\ the same gains, read as indices.
+
+\paragraph{Three points of contact, in order of consequence.}
+\begin{enumerate}\itemsep3pt
+\item \textbf{Our coupling result lands on $A_c$.} The paper constructs the drift from
+cortico-cortical SC ``e.g.\ via an $A^\star$ Lyapunov solution or \emph{normalized Laplacian}''.
+A normalized Laplacian is precisely the diffusive operator that \S2 finds contradicted
+\emph{in sign} --- and the data contradicting it was collected by a co-author of that paper.
+If the Laplacian variant is the one in use, this is worth knowing before the lesion analysis is
+relied upon.
+\item \textbf{The in-silico lesion analysis is the same operation where we measured an
+inversion.} That framework masks cortical or subcortical channels, re-optimises, and reads off
+compensation and \emph{potential stimulation targets}. We ran the same experiment on a
+nonlinear model and found the diffusive assumption flips the predicted sign of a resection
+(8/9 decrease versus 9/9 increase). We are not claiming their result is wrong --- the models
+differ, and ours is nonlinear --- but it is a specific, checkable risk in exactly the analysis
+that would guide an implant.
+\item \textbf{An independent convergence worth noting.} They report that global closed-loop
+stability (the dominant eigenvalue of $A_{cl}$) has \emph{no systematic relationship} with
+SC$\rightarrow$FC accuracy, while subcortical engagement does. We found, in a different
+formalism, that the Laplacian's stability and conditioning advantage is likewise \emph{not} the
+figure of merit --- it is the best-conditioned form we tested and still the wrong one for
+intervention prediction. Two formalisms, one conclusion: stability is not the quantity to
+optimise.
+\end{enumerate}
+
+\paragraph{What each side is missing, and where they meet.}
+That framework has the subcortical structure we lack entirely (our anatomy is cortex-only).
+We have stimulation-based identifiability machinery it lacks: it is fitted to FC, a second-order
+statistic of \emph{resting} dynamics, whereas a known input carries far more information than
+resting covariance --- which is why our analysis can say \emph{which} parameters are recoverable
+and \emph{from where}. The natural meeting point is CCEP: Davide Momi is a co-author on the
+observer papers \emph{and} holds the stimulation dataset, so cortico-subcortical coupling could
+be tested with a known input rather than inferred from resting FC --- particularly if any of the
+26 deep contacts noted in \S6 sit in thalamus or basal ganglia.
+
+\paragraph{One caution that applies to the sleep product directly.}
+$\|K\|$ and $\|L\|$ are \emph{global} summary norms, and that is the right choice: our work says
+a global summary is what is reliably obtainable, while \emph{regional} read-out requires
+stimulation --- roughly one resolvable region per stimulation site. Passive nightly EEG has no
+controlled input at all, so any regional ambition for that product rests on spontaneous
+fluctuations alone and should expect substantially weaker identifiability than anything reported
+here. Conversely, the \emph{longitudinal, within-person} use of those indices is the best-founded
+application in this whole document: it is a ranking problem, and ranking is what survived every
+misspecification test we ran.
+
 \section{What this says for the PD programme}
 
 \begin{enumerate}\itemsep2pt
@@ -176,6 +237,10 @@ resolvable region per stimulation site}; region \emph{size} does not matter, hav
 does. Ten regions implies about ten coil positions.
 \item \textbf{Intervention planning is the one use we would not yet trust}, for the sign reason
 in \S2. This applies directly to using such a model to guide where to implant.
+\item \textbf{The sleep digital-twin work is already pointed at this cohort.} It tracks nightly
+EEG longitudinally with observer-derived stability indices. That is the same population and the
+same measurement cadence Dr.~Hu describes, arrived at from a different direction, and the
+within-person tracking use is exactly the one our robustness results support.
 \end{enumerate}
 
 \section{What we do not have, and what we would need}
@@ -212,6 +277,9 @@ the resection sign question on real data rather than in simulation.
 \item \textbf{Repeat sessions for any subject.} Test--retest is the cheapest validation we have:
 we predict $a$ and $k$ are reliable across sessions and $g$, $c_1$--$c_4$ are not. If $g$ turns
 out reliable, our account is wrong, and we would want to know that.
+\item \textbf{Which construction of $A_c$ is actually used} in the observer--controller fits
+(Lyapunov $A^\star$ or normalized Laplacian), and whether the lesion conclusions survive the
+alternative. This is cheap to check and is the single highest-value question raised here.
 \item \textbf{Confirmation of what the 2025 early/late split is meant to isolate.} His AUC
 windows ($10$--$50$ vs $50$--$250$\,ms) look like the same local-versus-network decomposition we
 arrived at independently; if so, the two analyses should be directly comparable.
