@@ -1,0 +1,249 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}\usepackage{booktabs}\usepackage{amsmath}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.5cm}Which numbers from a brain model are safe to use as biomarkers?\\[3pt]
+\large A joint problem formulation --- notes for Zheng Wang}
+\author{William \,\textbar\, syn\_brain / ibrainmind-neurofe}
+\date{13 December 2026}
+\begin{document}\maketitle\vspace{-0.7cm}
+
+\begin{keybox}
+\textbf{The short version.} Our two lines of work have been asking the same question from
+opposite ends, and they already agree on something non-obvious: \emph{stability is not the
+figure of merit}. But they also disagree in a way worth taking seriously. Your sleep biomarkers
+$\|K\|$ and $\|L\|$ are derived from feedback and observer \emph{channels}, and in our
+misspecification tests that is the \emph{least} robust class of quantity we measured --- local
+parameters track the truth at $\rho=0.91$ when the coupling model is wrong, coupling-derived
+parameters at $\rho=0.12$. We checked whether aggregating into a norm rescues them, since a norm
+is what $\|K\|$ is: it helps, to $\rho\approx0.31$, but not to the $0.7$ we would want.
+\textbf{That gives us a sharper joint problem than either of us is currently solving:} not
+``does this model fit?'' but \emph{which functionals of a fitted model are invariant enough to
+be reported at all} --- and that is computable in advance, before a single subject is recruited.
+\end{keybox}
+
+\section{Two programmes, one underlying question}
+
+Your framework treats cortex as a plant and thalamus/basal ganglia as an anatomical
+observer--controller, fits the closed loop so its stationary covariance matches empirical FC,
+and reads out $\|K\|$ (regulation effort) and $\|L\|$ (observer efficiency) as biomarkers.
+
+Ours is a teacher--student study of Jansen--Rit fitting: generate data from a known brain model,
+fit it with the same pipeline a clinician would, and ask which parameters come back correctly.
+
+These look different. They are the same question in two vocabularies. \emph{Observability} ---
+can the internal state be recovered from the output? --- and \emph{identifiability} --- can the
+parameters be recovered from the data? --- are the same mathematics. Your Riccati solution and
+our Fisher-information analysis are both answering ``how much does the output actually tell us
+about what is inside?''
+
+\section{The agreement, and it is the interesting kind}
+
+You report that global closed-loop stability --- the dominant eigenvalue of $A_{cl}$ --- shows
+\emph{no systematic relationship} with how well SC predicts FC, while subcortical engagement
+does.
+
+We found the same thing from completely different premises. Of four coupling forms we tested,
+the Laplacian is the most stable and the best conditioned (Fisher condition number
+$2.4\times10^3$ versus $1.0\times10^4$ for the sigmoid-wrapped alternative). It is also the one
+that gets \emph{intervention prediction backwards}: in virtual resection tests, a physically
+motivated model says 8 of 9 cuts \emph{reduce} network activity, while the Laplacian says 9 of 9
+\emph{increase} it. Sign agreement: 1 in 9.
+
+Two formalisms, one conclusion: \textbf{stability is a property you need, not a quantity you
+should be optimising or reading as a result.} When two groups reach that independently it is
+probably worth saying out loud.
+
+\section{The disagreement worth testing}
+
+Here is the part we think is genuinely useful to you, and we would rather state it plainly than
+politely.
+
+We ran a misspecification experiment: generate data with the most physically defensible coupling
+we can simulate, then fit it with the Laplacian --- i.e.\ deliberately use the wrong model, the
+way everyone always is. Then ask, per parameter, whether the fitted value still \emph{tracks}
+the truth across subjects (Spearman $\rho$), since a biomarker does not need to be unbiased, it
+needs to rank.
+
+\begin{table}[htbp]\centering\small
+\caption{Tracking under coupling misspecification. 16 synthetic subjects, 10-node network.}
+\begin{tabular}{lrl}
+\toprule
+parameter class & median $\rho$ & \\
+\midrule
+\textbf{local} ($a$ excitatory time constant, $k$ input gain) & $\mathbf{+0.91}$ & range $[+0.87,+0.96]$\\
+\textbf{coupling-derived} ($g$, $c_1$--$c_4$, $b$, $\mu$)     & $\mathbf{+0.12}$ & range $[-0.28,+0.58]$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent The split is not subtle. Parameters whose information comes from the \emph{direct,
+driven response} survive being wrong about the network. Parameters that live in the
+\emph{coupling term} do not --- some are anti-correlated with the truth.
+
+\paragraph{Why this matters for $\|K\|$ and $\|L\|$.} Both are built from the feedback and
+observer channels. In our taxonomy that is the fragile class. If the analogy holds, they would
+be expected to degrade when the drift $A_c$ is misspecified --- and your paper notes $A_c$ may
+be built ``via an $A^\star$ Lyapunov solution or normalized Laplacian'', which is exactly the
+diffusive structure that real stimulation data appears to contradict (\S5).
+
+\paragraph{But there is a real counter-argument, so we tested it.} $\|K\|$ is not a single
+coupling parameter, it is a \emph{norm} --- an aggregate over many channels. Aggregation can
+rescue quantities whose individual parts are hopeless; in Jansen--Rit, $c_1$ and $c_2$ are
+individually non-identifiable because only their product enters the dynamics. So: does
+aggregation rescue the fragile class?
+
+\begin{table}[htbp]\centering\small
+\caption{Does aggregating rescue coupling quantities under misspecification?}
+\begin{tabular}{lrl}
+\toprule
+quantity & $\rho$ & \\
+\midrule
+$c_1$ alone & $+0.09$ & \\
+$c_2$ alone & $-0.07$ & \\
+product $c_1c_2$ & $+0.09$ & \small no rescue\\
+$c_3$ alone & $+0.58$ & \\
+$c_4$ alone & $+0.15$ & \\
+product $c_3c_4$ & $+0.34$ & \small worse than $c_3$ alone\\
+\midrule
+\textbf{norm over all five coupling parameters} & $\mathbf{+0.31}$ & \small closest analogue to $\|K\|$\\
+\midrule
+local parameters, for reference & $+0.91$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent \textbf{Partial rescue, not full.} A norm over coupling quantities reaches
+$\rho\approx0.31$ --- clearly better than its individual components ($+0.12$), clearly short of
+the $0.7$ we had pre-registered as ``usable for ranking'', and far short of what a local index
+achieves. If this analogy transfers, $\|K\|$ and $\|L\|$ are more robust than any single
+connectivity parameter and less robust than an excitability index.
+
+\paragraph{How much we would bet on that.} Not a great deal, and we want to be honest about
+why. Our norm is over five Jansen--Rit coupling parameters in a nonlinear model fitted to
+evoked responses. Yours is over a feedback gain matrix in a linear model fitted to resting
+covariance. The analogy is suggestive, not a result about your estimator. \textbf{But it makes
+a falsifiable prediction you can test inside your own framework in an afternoon:} refit with
+$A_c$ built the other way (Lyapunov $A^\star$ versus normalized Laplacian) and check whether
+$\|K\|$ and $\|L\|$ rank subjects the same way. If they do, our concern is misplaced and your
+indices are more robust than ours. If they do not, you have measured the size of the problem.
+
+\section{The reformulation we would propose}
+
+Both programmes currently ask ``does the model fit?'' We think the sharper question --- and the
+one that actually determines whether anything reaches a clinic --- is:
+
+\begin{keybox}
+\centering\large
+\textbf{Which functionals of a fitted brain model are invariant enough to be reported?}
+\end{keybox}
+
+\noindent For any candidate index $\varphi(\theta)$ --- $\|K\|$, $\|L\|$, an E/I ratio, a
+regional excitability, anything --- three properties can be computed, two of them \emph{before
+any subject is recruited}:
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{Precision.} $\operatorname{var}(\varphi)\approx\nabla\varphi^\top
+F^{-1}\nabla\varphi$, by error propagation through the Fisher matrix. How well is this number
+pinned down at all, in principle, by this measurement? Computable from the model alone.
+\item \textbf{Robustness.} $\rho(\varphi_{\text{fitted}},\varphi_{\text{true}})$ under
+deliberate model misspecification --- the crossover above. Does it survive being wrong?
+Computable in simulation.
+\item \textbf{Input requirement.} Does it need controlled stimulation, or does it work on
+passive recording? We measured roughly \emph{one resolvable region per stimulation site}, and
+with no controlled input at all, regional read-out rests on spontaneous fluctuations alone.
+\end{enumerate}
+
+\noindent The output is a \emph{tier list of candidate biomarkers ranked by robustness},
+produced before a cohort exists. Our data already populates the first rows: local parameters
+tier 1 ($\rho\,0.91$); coupling norms tier 3 ($0.31$); individual connectivity parameters tier 4
+($0.12$). $\|K\|$ and $\|L\|$ belong somewhere on that list and the experiment above would place
+them.
+
+This reframes the biomarker question from a validation exercise --- run the cohort, see if it
+correlates --- into a design exercise. It also says which quantities are not worth a cohort.
+
+\section{Why the two programmes are complementary rather than competing}
+
+The asymmetry is almost exact, and it is the reason to combine them:
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+ & stimulation studies (ours) & passive EEG (your sleep twin)\\
+\midrule
+identifiability & strong --- known input & weak --- spontaneous fluctuation only\\
+regional read-out & $\sim$1 region per site & essentially global\\
+scalability & lab, one session & nightly, at home, longitudinal\\
+subcortex & absent (our atlas is cortex-only) & central to your model\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent \textbf{The combination writes itself: stimulation calibrates, passive deploys.} Use
+controlled-input studies --- where identifiability is strong and ground truth is partially
+available --- to establish \emph{which} indices are trustworthy and how far they can be pushed.
+Then deploy only those on passive nightly EEG, where the measurement scales but the information
+per night is thin. Each programme covers the other's weakness, and the calibration step is
+exactly the tier list in \S4.
+
+There is also a specific and encouraging alignment: the use your sleep product makes of
+$\|K\|$ and $\|L\|$ is \emph{longitudinal and within-person}. That is a ranking problem, and
+ranking is the one thing that survived every misspecification test we ran. A within-person
+trajectory asks far less of the model than a cross-sectional absolute value, so it is the
+best-founded application in either of our programmes. We would argue for keeping it framed that
+way and resisting pressure to report the indices as absolute physiological quantities.
+
+\section{The empirical finding that prompted this}
+
+One further result, because it bears directly on $A_c$. Using Davide's CCEP data --- direct
+intracranial stimulation, simultaneous depth and scalp recording --- we tested whether cortex
+behaves \emph{diffusively}, which is what a Laplacian assumes. A diffusive coupling transmits
+only \emph{differences}, so it predicts that a region already highly active should show a
+\emph{smaller} evoked response. Pooled over 89 responding contacts and 7 stimulation sites, with
+global trial gain partialled out, the correlation is \textbf{positive} on three independent
+measures of cortical state ($+0.144$, $+0.172$, $+0.153$; $p$ from $2.7\times10^{-7}$ to
+$4.1\times10^{-12}$). The prediction is contradicted \emph{in sign}.
+
+This is one subject and should be replicated. But if it holds, a normalized-Laplacian $A_c$ is
+making an assumption the data does not support, and the place that matters most is the in-silico
+lesion analysis --- because that is the operation where we independently measured the diffusive
+assumption to invert the sign of the answer, and it is also the analysis closest to guiding a
+stimulation target.
+
+\section{What we would do next, concretely}
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{The afternoon experiment:} refit your HCP subjects with $A_c$ built both ways and
+compare the \emph{subject ranking} induced by $\|K\|$ and $\|L\|$. This places your biomarkers
+on the robustness tier list and costs no new data.
+\item \textbf{Test the diffusive assumption in your own setting.} The CCEP state-dependence test
+is cheap and Davide holds the data.
+\item \textbf{Build the tier list for the indices you actually intend to ship}, using error
+propagation through the Fisher matrix. We have the machinery and it runs in minutes.
+\item \textbf{Put subcortex into our model.} Our anatomy is cortex-only, which is the single
+largest gap on our side; yours is built around the subcortical loop. This is the obvious place
+to merge rather than duplicate.
+\item \textbf{Ask whether any of Davide's deep contacts are in thalamus or basal ganglia.} In
+sub-01, 26 of 139 contacts sit within 40\,mm of head centre. If some are subcortical, the
+cortico-subcortical coupling at the heart of your framework becomes directly measurable with a
+known input instead of inferred from resting covariance.
+\end{enumerate}
+
+\section*{Caveats we would want stated alongside any of this}
+Our misspecification results are synthetic --- the ``true'' model is one of our own four forms,
+so they measure the cost of being wrong inside a space we invented. The $\|K\|$ analogy is an
+analogy. The CCEP result is one subject. And we have no PD data and no sleep data of any kind;
+everything said about those applications is a transfer, not a finding.
+
+\medskip\noindent\small All numbers reproducible from \code{ibrainmind/neurofe}, branch
+\code{node1v2\_study}: \code{syn\_brain/reports/DECISIONS.md} is the full decision log;
+\code{syn\_brain/scripts/coupling\_crossover.py} and \code{ccep\_state\_dependence.py} produce
+the two tables above.
+\end{document}
