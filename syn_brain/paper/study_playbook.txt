@@ -17,6 +17,7 @@ Contents
   Part C  Roadmap for the three goals, with gates and stop rules
   Part D  Worked example: why the model/brain mismatch did not stop the virtual dissection
   Part E  Checklists
+  Part F  The endpoint, and the path worked backwards from it (added 12 Dec)
 
 
 PART A -- HOW TO THINK ABOUT THIS CLASS OF PROBLEM
@@ -332,3 +333,123 @@ E4. Before the clinic
     [ ] detectability: AUC vs effect size, test-retest       [ ] beats cheap features
     [ ] protocol feasible in a session                        [ ] intervals calibrated
     [ ] modality matches what the cohort actually records
+
+
+PART F -- THE ENDPOINT, AND THE PATH WORKED BACKWARDS FROM IT
+==============================================================
+
+Added 2026-12-12 after William asked: envision the end result, then work backwards.
+
+F1. The endpoint, stated once.
+    A TMS-EEG session goes in. Out comes a small set of numbers per patient, each with an
+    error bar and a validity flag: the stimulation gain k, the excitatory rate a under each
+    stimulated site, and the drive level mu. These numbers are used for one thing: detecting
+    a contrast (patient vs control, session vs session, hemisphere vs hemisphere).
+    The claim at the end is NOT "we measured synaptic gains in the brain". The claim is:
+        "this model-derived measure detects condition X with a smaller sample, or more
+         specifically, than the raw evoked-potential features computed from the same
+         recording."
+    If the model does not beat the simple feature at the clinical task, nobody needs it.
+    Every step on the path is judged by whether it moves that comparison.
+
+F2. Clinical use, explained from zero.
+    What a session is. A coil over one cortical site delivers a pulse; 60-ish EEG channels
+    record the response for ~300 ms; this is repeated ~100-200 times and averaged. The
+    averaged waveform is the TMS-evoked potential (TEP). One site takes 10-20 minutes;
+    a session is one to a few sites.
+
+    What clinicians and researchers read from it today. Simple features of the averaged
+    waveform: peak amplitudes at fixed latencies (P30, N45, P60, N100, P180), global mean
+    field power, early slope, and in disorders of consciousness the perturbational complexity
+    index. These are "raw evoked-potential features" or "cheap features": one line of code,
+    no model, no fitting. They already carry pharmacology (N45 tracks GABA-A drugs, N100
+    tracks GABA-B drugs) and are used in depression, schizophrenia, epilepsy, stroke and
+    consciousness research. They are the incumbent. Anything we build competes with them.
+
+    What a biomarker must prove. Three things, in this order of cheapness:
+      reliability   same person, two sessions, same number (test-retest; ICC > ~0.7)
+      validity      the number differs between the states you care about
+      added value   it separates the states better than, or independently of, the cheap
+                    feature from the same recording. This is the one most new biomarkers
+                    fail, and the one nobody asks until a reviewer does.
+
+    What "contrast" and "effect size" mean. Every clinical use is a comparison between two
+    states. Its strength is the shift between the states divided by the spread within a
+    state (which includes our measurement error). That ratio is the effect size d. The
+    number of patients needed to show a difference scales as 1/d^2, so a measure with
+    twice the effect size needs a quarter of the patients. That is why "smaller sample" is
+    the right currency: it is time, money and ethics approval, and it is what a product
+    buyer or a grant reviewer compares.
+
+    Why a model might win, and why it might not. The hope: a fitted parameter is closer to
+    the physiology than a peak amplitude, so the between-state shift is cleaner (bigger d)
+    and more interpretable (an inhibitory rate says "GABA", a peak amplitude does not).
+    The cost: fitting adds steps, and every step adds noise (optimiser variance) and bias
+    (wrong coupling form, wrong connectome). If the added noise is larger than the gain in
+    signal, the cheap feature wins. Our synthetic ladder is, in the end, a measurement of
+    exactly that added noise and bias before any patient is recruited.
+
+    What the three outputs and the flag are. We keep only parameters that passed all three
+    gates (identifiable, findable, form-robust) in the settings we tested. Today that list
+    is short: k, a, mu, and a in each stimulated region. The error bar comes from the
+    Cramer-Rao bound or a bootstrap over trials. The validity flag says "do not use this
+    number" when the fit did not converge, the residual is too high, or the bound is wider
+    than the contrast you are looking for. A readout without the flag is how a bad fit
+    becomes a bad clinical decision.
+
+F3. Three realistic endings, in order of likelihood on current evidence.
+    (a) The instrument ending (plan for this one). Two or three parameters survive noise
+        and misspecification. The product is a calibrated readout with a resolution chart:
+        the smallest effect size detectable per parameter at a given trial count and noise.
+        Papers: identifiability methods, protocol design, real-data validation.
+    (b) The negative ending. At clinical noise and trial counts, even k and a stop being
+        findable. Still publishable: it tells the field what EEG can and cannot resolve about
+        neural-mass parameters, and saves years. The product shrinks to a montage and
+        protocol planner. The ladder in Part C is built to reach this ending early and
+        cheaply if it is the true one.
+    (c) The mapping ending. Regional excitability maps from multi-site stimulation that
+        track a clinical variable (epileptogenic tissue, treatment response). Our per-region
+        result says one or two regions per site, so a useful map needs many sites and
+        either intracranial data or long TMS mapping sessions. It needs a ground truth,
+        and only epilepsy with intracranial recordings gives one.
+
+F4. The chain backwards from the instrument ending. Each step is a gate for the one above.
+    5. Prospective clinical contrast. Model parameter vs cheap feature on a real question,
+       pre-registered, reported as AUC and effect size with confidence intervals. The last
+       step and the only one a clinician sees.
+    4. Known-manipulation validation. Something that moves a parameter in a known direction:
+       a GABAergic drug (should move b, and shows whether b is reachable at all), a
+       repetitive-stimulation protocol (should move excitability). Does the fitted parameter
+       move the right way, more cleanly than the raw feature?
+    3. Test-retest reliability on real data. Same subject, two sessions. First thing the
+       data in hand can answer, and the cheapest way to learn whether ending (a) is open
+       or ending (b) has already happened.
+    2. Misspecification ladder on synthetic. Noise, wrong connectome, wrong leadfield, wrong
+       coupling form, one at a time, reported as minimum detectable effect size. Decides
+       which parameters enter step 3 at all. <-- we are here.
+    1. Matched identifiability. Done: core of a, mu, k; resolvable set follows the stimulus
+       field, not the connectome; per-region a recoverable in the matched case.
+
+F5. What the endpoint changes about the present.
+    - The coupling-form question matters only through its effect on k and a (and on the
+      contrast they detect). Settle it by that effect, not by fit loss.
+    - Large-network accuracy matters only if it changes a clinical contrast. The next
+      synthetic study should report minimum detectable effect size per parameter, not
+      parameter error. Same runs, different summary statistic.
+    - The first real-data study should be reliability, not mechanism. Two sessions of the
+      same subject beat one session of twenty subjects for deciding whether to continue.
+    - Every synthetic report from now on carries one line: "at this noise and trial count,
+      parameter X can detect a shift of d = ... ; the cheap feature detects d = ...".
+    - A product that does not include the validity flag is not the product.
+
+F6. Sketch of the endpoint study, so it is concrete.
+    Question: does baseline a (or k) under the stimulated site predict response to a
+    treatment course better than the baseline N100 amplitude?
+    Design: n patients, one TMS-EEG session before treatment, response defined by the
+    clinical scale at the end. Fit the model per patient with the frozen pipeline; compute
+    N100 from the same average. Report AUC for each measure and the AUC of the pair.
+    Pre-registered success: model AUC exceeds feature AUC by a margin fixed before unblinding,
+    or adds independent information in the joint model. Fail: the feature wins or ties, in
+    which case ending (b) is reported honestly.
+    Everything before this study exists to make the "frozen pipeline" trustworthy enough
+    that a null result means "the instrument cannot see it", not "the fit was broken".
