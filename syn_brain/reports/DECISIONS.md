@@ -1810,3 +1810,45 @@ SENSORS -- gives median CRB 2.3% at a 2-region split where spatial clustering gi
 transferable claim is "the effective radius is the stimulus spot radius"; the specific 10 mm is
 a modelling assumption and a different TMS field model would rescale it. Also still CRB, so it
 bounds what is worth attempting, not what a fit will achieve.
+
+### 2026-12-12 -- PER-REGION FITTING WORKS: 5/5 regions recovered to 0.1%
+
+scripts/per_region_fit.py. N=50, 5 spatially-contiguous regions, 5 stimulation sites (one per
+region, matching the ~1-region-per-site exchange rate the montage study measured). Fitted:
+per-region `a` (5 values) + the 8 remaining GLOBAL parameters = 13. 8 teachers, 300 Adam
+iterations, noise-free. Threshold fixed before running: a region is IDENTIFIED at median <=10%
+AND worst <=25%; the arm succeeds only at >=2 regions identified.
+
+    region (nodes, site)   regional arm        global-a control
+    0 (10, 43)             0.1% / 0.2%  ID     8.3% / 17.0%  ID
+    1 ( 9, 33)             0.0% / 0.2%  ID    13.5% / 69.5%  -
+    2 (17, 20)             0.0% / 0.2%  ID    17.1% / 27.9%  -
+    3 ( 9, 21)             0.1% / 0.2%  ID    10.7% / 39.8%  -
+    4 ( 5, 35)             0.1% / 0.2%  ID    16.7% / 25.8%  -
+    regions IDENTIFIED      5/5 SUCCESS        1/5 FAIL
+    final loss median      6.90e-06           3.34e-02   (4800x worse)
+
+**This is the first unambiguous SUCCESS in the project.** Every region recovers to 0.0-0.1%
+median with 0.2% WORST across all 8 subjects -- no straggler, which is the failure mode that
+killed every earlier gate (medians passing while a third of subjects failed).
+
+**The control is load-bearing.** If the data carried no regional information a single global `a`
+would have fitted fine; instead it is 4800x worse. So the regional structure is real and
+detectable, not an artifact of giving the fit more parameters.
+
+**Region SIZE does not matter; having a coil on it does.** Region 4 (5 nodes) recovers as well
+as region 2 (17 nodes). That is the effective-radius result -- identifiability follows the
+stimulus field -- confirmed by FITTING rather than by a Cramer-Rao bound, which is the step this
+project has repeatedly found to be the one that fails.
+
+**CAVEATS, and they are not small.** This is the best possible case: noise-free, student = the
+same equations as the teacher (an inverse crime by CLAUDE.md's definition), and one dedicated
+coil per region. It establishes that per-region `a` is identifiable AND findable when each
+region is directly stimulated -- the open question -- but NOT that it survives measurement noise,
+model misspecification, or fewer coil positions than regions. Those are the next tests, and the
+coupling crossover (2026-12-11) already showed misspecification is where results die.
+
+**Process note.** Two self-inflicted delays worth remembering: a `pkill -f <pattern>` killed my
+own timing tests because the bash wrapper's command line contains the heredoc source, and a
+wait-loop's `pgrep` matched a stale wrapper that never exits, so completed results sat unread.
+Match process patterns tightly.
