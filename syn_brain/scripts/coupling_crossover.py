@@ -17,6 +17,7 @@ for every cell because that is the quantity that survives the units problem.
 from __future__ import annotations
 import sys
 import numpy as np, torch
+from scipy.stats import spearmanr
 from syn_brain.core.paths import get_logger
 from syn_brain.core.params import draw_teacher
 from syn_brain.core import diffsim as ds
@@ -82,11 +83,28 @@ def main(t_mode, s_mode):
 
     matched = t_mode == s_mode
     log.info("--- %s -> %s (%s) ---", t_mode, s_mode, "MATCHED" if matched else "MISMATCHED")
+    # ACCURACY, BIAS and TRACKING are different questions and are kept separate.
+    # Under misspecification an unbiased value is not a reasonable ask, but a biomarker only
+    # has to RANK subjects correctly -- see docs/misspecification_plan.txt section 3.
+    log.info("  %-3s %8s %8s %8s %7s  %s", "par", "med|e|", "worst", "bias", "rho", "verdict")
+    track = {}
     for n in SHARED:
-        j = NAMES9.index(n); e = 100 * np.abs(err[:, j])
-        ok = np.median(e) <= 10 and e.max() <= 25
-        log.info("  %-3s median %6.1f%%  worst %7.1f%%   %s", n, np.median(e), e.max(),
-                 "IDENTIFIED" if ok else "-")
+        j = NAMES9.index(n)
+        e = 100 * np.abs(err[:, j]); signed = 100 * np.median(err[:, j])
+        rho = spearmanr(truth_z[:, j], r["z"][-1][:, j]).statistic
+        track[n] = float(rho)
+        tags = []
+        if rho >= 0.7:
+            tags.append("TRACKS")
+            if np.median(e) <= 25:
+                tags.append("REPORTABLE")
+        if np.median(e) <= 10 and e.max() <= 25:
+            tags.append("IDENTIFIED")
+        log.info("  %-3s %7.1f%% %7.1f%% %+7.1f%% %+6.2f  %s", n, np.median(e), e.max(),
+                 signed, rho, " ".join(tags) or "-")
+    log.info("  USABLE AS BIOMARKER (rho>=0.7): %d/%d  %s",
+             sum(v >= 0.7 for v in track.values()), len(track),
+             [n for n, v in track.items() if v >= 0.7])
     if matched:
         j = NAMES9.index("g"); e = 100 * np.abs(err[:, j])
         log.info("  %-3s median %6.1f%%  worst %7.1f%%   (matched only)", "g",
@@ -96,7 +114,8 @@ def main(t_mode, s_mode):
     log.info("held-out median %.2f%% / %.2f%%   final loss median %.2e",
              100 * np.median(ho[:, 0]), 100 * np.median(ho[:, 1]), np.median(loss))
     np.savez_compressed(OUT / f"cross_{t_mode}__{s_mode}.npz", err=err, loss=loss, heldout=ho,
-                        names=np.array(NAMES9), seeds=np.array(SEEDS),
+                        names=np.array(NAMES9), seeds=np.array(SEEDS), z_fit=r["z"][-1],
+                        truth_z=truth_z, track=np.array([track.get(n, np.nan) for n in NAMES9]),
                         t_mode=t_mode, s_mode=s_mode)
     log.info("saved cross_%s__%s.npz", t_mode, s_mode)
 

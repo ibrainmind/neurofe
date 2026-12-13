@@ -1852,3 +1852,75 @@ coupling crossover (2026-12-11) already showed misspecification is where results
 own timing tests because the bash wrapper's command line contains the heredoc source, and a
 wait-loop's `pgrep` matched a stale wrapper that never exits, so completed results sat unread.
 Match process patterns tightly.
+
+### 2026-12-12 -- MISSPECIFICATION: ranking survives, intervention prediction inverts
+
+Plan + thresholds fixed beforehand: docs/misspecification_plan.txt. Teacher
+non_diffusive_centred (the most physically defensible form we can simulate: per-source bounded
+firing rate, non-negative as glutamatergic projections are, no artificial self term), student
+laplacian (what neurofe ships and what every earlier result used).
+
+**THE REFRAME.** Every earlier gate demanded ACCURACY. Under misspecification that is close to
+hopeless and is also stricter than clinical use needs: a biomarker does not have to be unbiased,
+it has to TRACK. So three quantities are now reported separately -- accuracy, signed bias, and
+Spearman(fitted, true) across subjects. Tracking is the clinically load-bearing one and this
+project had never measured it.
+
+**M1, global parameters (N=10, 16 teachers).**
+    par   med|e|   worst    bias     rho      verdict
+    a       6.6%   50.9%   -6.3%   +0.96   TRACKS REPORTABLE
+    k       1.6%   42.3%   +1.3%   +0.87   TRACKS REPORTABLE
+    b,c1,c2,c3,c4,mu: rho +0.58 down to -0.28  -> useless
+    USABLE AS BIOMARKER 2/8: a, k. Held-out 76.3% mismatched vs 23.0% matched = 3.3x, so
+    PREDICTION SURVIVES *FAILS* against the <=3x bar (narrowly; reported unrounded).
+Tracking is nearly untouched by the mismatch (a 0.99->0.96, k 0.89->0.87) while accuracy
+doubles in error and prediction collapses. **a and k survive because their information comes
+from the LOCAL directly-driven response, not from the coupling term.** Everything that depends
+on network dynamics is destroyed. That is a principled rule, not an empirical list.
+
+**M2, regional (N=50, 5 regions, 5 sites).** 0/5 regions IDENTIFIED by accuracy (medians
+9.0-14.2%), but the bias is a near-uniform offset (-5.7 to -14.2%) and TRACKING is median
+rho +0.95 (min +0.50, pooled +0.89) -> USABLE AS A REGIONAL BIOMARKER. So localisation survives
+misspecification in the ranking sense even though no value can be stated.
+
+**THE EXCEPTION, AND IT IS SERIOUS: intervention prediction INVERTS.**
+scripts/resection_v2.py. (v1, scripts/virtual_resection.py, was underpowered -- all effects
+<=0.09%, so its "NOT USEFUL" verdict was noise-on-noise and is DISCARDED. v2 measures the
+echo-window response that only the network produces, and carries a sanity gate: resecting the
+stimulated node's strongest partner must move the teacher by >=5% before any ranking is claimed.
+It moved it by 7%, so the gate passed and effects are 10-15%.)
+    teacher (physical):  8/9 resections DECREASE network activity
+    student (laplacian): 9/9 INCREASE it
+    sign agreement 1/9, correlation of effects -0.17, Spearman +0.18, top-1 agreement 2/16
+**A Laplacian model does not merely under-predict surgical effects -- it predicts the OPPOSITE
+DIRECTION.** Mechanism, verified algebraically: the Laplacian coupling is identically
+sum_k w_jk (E_k - E_j), i.e. purely DIFFUSIVE -- it transmits only DIFFERENCES (at perfect
+synchrony it is 4.4e-16, exactly zero). It therefore acts as a restoring force, and cutting a
+connection removes DAMPING, so activity rises. A non-diffusive coupling transmits an absolute
+firing rate, so cutting it removes DRIVE and activity falls.
+
+**THE SYNTHESIS (answers William's F=ma question).** A wrong model is useful exactly where the
+task's invariant survives. Ranking tolerates a shared bias; counterfactuals do not, because they
+depend on the DERIVATIVE wrt the intervention, which is where the diffusive structure bites.
+And the sting: **the property that makes the Laplacian the best form for system identification
+is the same property that makes it wrong for surgical prediction.** Diffusive coupling is
+self-cancelling -> well-conditioned (2.4e3 vs 1.0e4) and easy to fit -> and nearly blind to
+disconnection. One cannot be had without the other.
+
+**HOW TO VERIFY ANY OF THIS AGAINST REAL DATA** (no ground truth needed for 1, 3, 4):
+ 1. TEST-RETEST. We predict a and k are reliable across sessions and g, c1-c4, b, mu are not.
+    Fit the same subject twice, ICC per parameter. If g is reliable in real data, we are wrong.
+    Cheapest and most diagnostic.
+ 2. STIMULUS-INTENSITY SCALING -- the only case with genuine ground truth. k is the stimulus
+    gain, so fitted k MUST scale with TMS intensity. Real recovery error, measurable on real data.
+ 3. THE LOSS GATE. Does final training loss predict test-retest agreement?
+ 4. CROSS-SITE PREDICTION. Fit at one coil position, predict another.
+ 5. THE RESECTION SIGN TEST -- decisive for the surgery work. Our prediction is specific and
+    falsifiable: a Laplacian model should predict the WRONG DIRECTION of post-surgical change.
+    If it predicts the right direction on real outcomes, then either cortical coupling is closer
+    to diffusive than argued here, or the observable differs from ours. Either way informative.
+
+**CAVEAT.** Every teacher here is one of our own four forms, so this measures the cost of being
+wrong WITHIN a space we invented. Nothing here closes the gap to a real cortex. Diffusive
+coupling is also genuinely apt for some physics (electrotonic spread, propagation of
+perturbations); it is specifically tonic drive and synchronous pathology where it fails.
