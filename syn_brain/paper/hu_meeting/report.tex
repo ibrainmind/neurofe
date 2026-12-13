@@ -1,0 +1,231 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}\usepackage{graphicx}\usepackage{booktabs}
+\usepackage{amsmath}\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}
+\newsavebox{\kb}
+\newenvironment{keybox}
+  {\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+  {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+   \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.5cm}Coupling, modality, and what a cortical model can say about
+subcortex\\[2pt]\large Briefing for Dr.~Xiaoping Hu (UCR)}
+\author{syn\_brain study \,\textbar\, ibrainmind/neurofe, branch \code{node1v2\_study}}
+\date{12 December 2026}
+
+\begin{document}\maketitle\vspace{-0.7cm}
+
+\begin{keybox}
+\textbf{Two questions were asked; both now have measured answers.}
+\textbf{(1)~How should the coupling be modelled?} The coupling we currently use is provably
+\emph{diffusive}, and on real intracranial stimulation data cortex does not behave diffusively
+--- the prediction is contradicted \emph{in sign}, consistently across three independent
+measures of cortical state ($p$ from $2.7\times10^{-7}$ to $4.1\times10^{-12}$).
+\textbf{(2)~How different are TMS and sEEG?} Less than expected on the stimulation side (a
+focused coil and a depth electrode both drive 1--2 parcels at model resolution), and a great
+deal on the recording side: from the same stimulation events, depth recording identifies which
+of seven sites was stimulated on $96.5\%$ of single trials against $59.6\%$ for scalp.
+\textbf{The practical consequence} is that what survives model error is \emph{ranking}, not
+values --- which is exactly what a prodromal screen needs, and not what intervention planning
+needs.
+\end{keybox}
+
+\section{What we understand the PD programme to be, and why these two questions}
+
+The cohort is people with sleep difficulty, tracked for later conversion. We read that as a
+prodromal-synucleinopathy design: REM-sleep behaviour disorder is the strongest known
+antecedent of Parkinson's disease, with a large fraction of cases converting over a decade, so
+it is the natural population in which to look for a signal \emph{before} motor onset.
+
+The difficulty is anatomical. Early PD pathology is subcortical --- brainstem and then
+substantia nigra, with cortex involved only later. At the prodromal stage the tissue that is
+changing is therefore largely \emph{not} the tissue that scalp EEG measures well. That is the
+gap a model is being asked to close:
+
+\begin{quote}
+measure cortex, which is accessible $\;\longrightarrow\;$ \emph{infer} subcortical state, which
+is where the disease is, using a model of how the two are coupled.
+\end{quote}
+
+\noindent That inference problem is exactly what a \textbf{state observer} does --- estimate
+hidden internal states from measured outputs --- which is why Zheng Wang's observer work is the
+right formalism and why Dr.~Hu is interested in it. The same model, run forward, is also what
+would let one ask where a stimulating electrode should go and what it would do.
+
+\textbf{And this is why the two questions are the right two.} An observer is only as good as
+(i)~the coupling model that links the hidden state to the measured one, and (ii)~what the
+measurement modality can actually resolve. Those are Q1 and Q2.
+
+\begin{keybox}
+\textbf{The technical bridge, stated plainly.} \emph{Observability} in control theory and
+\emph{identifiability} in statistics are the same question asked in two vocabularies: can the
+internal state be recovered from the output? Our Fisher-information machinery answers it
+quantitatively --- it returns, per parameter and per region, the best precision any unbiased
+estimator could achieve. It can be pointed at ``is the subcortical state recoverable from
+cortical EEG?'' as soon as subcortical nodes exist in the model. That is the concrete way this
+work plugs into the observer programme, and it can be answered \emph{before} any data is
+collected.
+\end{keybox}
+
+\section{Q1 --- how should the coupling be modelled?}
+
+\paragraph{What we currently use, and why.} \code{neurofe}'s coupling is
+$g\big(\sum_k w_{jk}E_k(t-\tau)-d_jE_j(t)\big)$. Because the Laplacian's row sums vanish this is
+\emph{identically} $\sum_k w_{jk}(E_k-E_j)$: it transmits only \textbf{differences}, and between
+perfectly synchronous regions it is $4.4\times10^{-16}$ --- nothing. Zheng Wang chose it for
+stability, and that reason is sound: it is linearly stable by construction, adds no drive at
+rest, and is the best conditioned of four forms we tested (Fisher condition number
+$2.4\times10^{3}$ versus $1.0\times10^{4}$ for the sigmoid-wrapped alternative). Conditioning
+matters more than it sounds, because across this whole project the binding constraint has been
+the \emph{search}, not the information.
+
+\paragraph{The test.} Cortico-cortical evoked potentials measure the input--output relation
+between two sites, which \emph{is} the coupling term. The candidate forms disagree about how the
+response at site $j$ should depend on $j$'s own pre-stimulus state:
+\[
+\text{diffusive: } \text{resp}\sim(E_i-E_j)\Rightarrow\textbf{negative};\qquad
+\text{non-diffusive: } \text{resp}\sim S(E_i)\Rightarrow\textbf{zero}.
+\]
+
+\begin{table}[htbp]\centering\small
+\caption{Partial Spearman correlation between a site's own pre-stimulus state and its evoked
+response, controlling for global trial-level gain. Momi CCEP data, sub-01: 89 responding
+contacts across 7 stimulation sites.}
+\begin{tabular}{lrrr}
+\toprule
+state measure & partial $\rho$ & positive & $p$\\
+\midrule
+pre-stimulus s.d.             & $+0.144$ & 73\% & $2.7\times10^{-7}$\\
+pre-stimulus mean $|$amp$|$   & $\mathbf{+0.172}$ & 83\% & $\mathbf{4.1\times10^{-12}}$\\
+pre-stimulus 8--30\,Hz power  & $+0.153$ & 75\% & $5.9\times10^{-8}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent \textbf{Positive on every measure: the diffusive prediction is contradicted in sign.}
+What the data show instead is a state-dependent \emph{gain} at the receiving site --- a more
+active target responds \emph{more} --- which is the receiving region's own input/output
+nonlinearity, not a difference-transmitting coupling.
+
+Three confounds were handled explicitly: regression to the mean (the state predictor is taken
+from $-300$ to $-200$\,ms while the response is baselined on $-50$ to $0$\,ms, so their noise is
+independent); global trial gain (the correlation is partialled against all \emph{other}
+contacts' pre-stimulus state, which on its own predicts the response at only $\rho=+0.02$);
+and static between-contact differences (every correlation is computed within a contact, across
+trials).
+
+\paragraph{Why it matters beyond bookkeeping.} In synthetic intervention tests the diffusive
+assumption \emph{flips the sign} of a predicted resection. With a physically-motivated teacher,
+8 of 9 virtual resections \emph{decrease} network activity; the Laplacian student predicts 9 of
+9 \emph{increase} it (sign agreement 1/9). The mechanism is immediate once the identity above is
+seen: a difference-transmitting coupling is a restoring force, so cutting a connection removes
+\emph{damping} and activity rises. Any Laplacian-based prediction of what a lesion --- or an
+implanted stimulator --- will do inherits this.
+
+\paragraph{Our recommendation.} Keep the Laplacian as the working default \emph{for fitting};
+it won every identifiability test we ran. Do \emph{not} carry it over to intervention prediction
+until the sign question is settled against real pre/post-intervention outcomes. Fitting and
+intervention are different uses and should not inherit one model by default.
+
+\section{Q2 --- how different are TMS and sEEG?}
+
+Two separable differences, and they are very unequal in size.
+
+\paragraph{(a) Stimulation focality: smaller than expected at model resolution.}
+At the full 200-parcel atlas the median nearest-neighbour tract distance is $26$\,mm. Parcels
+driven above 1\% of peak: a $1$\,mm focal electrode drives \textbf{1}; a focused $10$\,mm TMS
+coil drives \textbf{2}; $20$\,mm drives 13; $40$\,mm drives 38. So a well-focused coil and a
+bipolar contact are nearly equivalent \emph{for a parcel-resolution model}. Focality only
+becomes the dominant difference for unfocused stimulation.
+
+\paragraph{(b) Recording modality: this is the large one.}
+Same stimulation events, single-trial identification of which of 7 sites was stimulated
+(chance $14.3\%$): \textbf{sEEG $96.5\%$} (139 depth contacts) versus \textbf{scalp $59.6\%$}
+(185 channels). Scalp is not blind --- it is four times chance --- but it loses roughly 40
+points of single-trial discriminability. Trial averaging recovers much of this; the figure
+above is deliberately the hardest case.
+
+\paragraph{(c) The difference that is easy to overlook.} In CCEP the stimulation site is
+\emph{known} (electrode coordinates). In TMS it is inferred from coil position plus a field
+model. This matters more than it may appear, because we found identifiability follows the
+stimulus field almost entirely and \emph{not} the connectome: across 10 sites, peak sensitivity
+was at the stimulated parcel in 10/10, and better-connected sites were \emph{worse} off-target,
+not better ($\rho=-0.50$ between structural degree and off-site sensitivity). Uncertainty about
+\emph{where} you stimulated therefore propagates directly into uncertainty about \emph{which}
+region your parameters describe --- an argument for individualised field modelling in any TMS
+study meant to be regional.
+
+\section{What this says for the PD programme}
+
+\begin{enumerate}\itemsep2pt
+\item \textbf{Ranking survives model error; values and predictions do not.} Under a wrong
+coupling, held-out prediction collapsed from $23\%$ to $76\%$ error and parameter accuracy
+roughly halved --- yet the \emph{ranking of subjects} was almost untouched:
+$\rho=+0.96$ for $a$ and $+0.87$ for $k$. For a screen that separates groups or tracks change
+over years, ranking is the property that matters. \textbf{This is the most encouraging result we
+have for a prodromal biomarker,} and it holds precisely because it asks less of the model.
+\item \textbf{The robust parameters are the local ones.} $a$ (excitatory time constant) and $k$
+(input gain) survive because their information comes from the direct, driven response rather
+than from the coupling term. Every network-derived quantity ($g$, $c_1$--$c_4$) was unreliable
+in every test. A longitudinal index should be built from the former.
+\item \textbf{Regional read-out costs stimulation sites.} We measured roughly \emph{one
+resolvable region per stimulation site}; region \emph{size} does not matter, having a coil on it
+does. Ten regions implies about ten coil positions.
+\item \textbf{Intervention planning is the one use we would not yet trust}, for the sign reason
+in \S2. This applies directly to using such a model to guide where to implant.
+\end{enumerate}
+
+\section{What we do not have, and what we would need}
+
+\begin{itemize}\itemsep2pt
+\item \textbf{No subcortical nodes.} Our anatomy is the Schaefer cortical atlas --- 200 cortical
+parcels and nothing else. Every statement above is cortex-to-cortex. Answering ``is the
+subcortical state observable from cortical EEG?'' requires subcortical nodes in the model, with
+their connectivity and their contribution to the sensors. This is the single largest gap
+between what we have and what the PD programme needs, and it is a tractable one.
+\item \textbf{No PD data of any kind.} The points in \S4 are transfers from synthetic work plus
+one intracranial subject, not findings about PD.
+\item \textbf{One subject.} The coupling result is sub-01 of the Milan CCEP set. The other 35
+subjects sit behind an access-restricted folder.
+\item \textbf{A pre-stimulus proxy for state.} ``State'' is measured from the pre-stimulus
+signal, which is not the model's $E_j$.
+\end{itemize}
+
+\section{What we would ask Davide Momi for}
+
+\begin{enumerate}\itemsep2pt
+\item \textbf{Access to the remaining 35 subjects.} The coupling result must replicate before it
+is load-bearing. Only sub-01 is currently shared.
+\item \textbf{Anatomical labels for the depth contacts.} 26 of sub-01's 139 contacts sit within
+$40$\,mm of head centre (7 within $30$\,mm, the deepest at $20$\,mm), i.e.\ deep enough to be
+sampling mesial or subcortical structures. \textbf{If any contacts are in subcortical nuclei,
+this dataset could test cortico-subcortical coupling directly} --- which is precisely the
+missing piece above, and would be by far the highest-value thing to learn.
+\item \textbf{Stimulation parameters per run} (current amplitude, pulse width, polarity). The
+input gain $k$ must scale with stimulation amplitude; this is the only validation available to
+us with genuine ground truth.
+\item \textbf{Pre/post-surgical outcomes}, where they exist. This is the test that would settle
+the resection sign question on real data rather than in simulation.
+\item \textbf{Repeat sessions for any subject.} Test--retest is the cheapest validation we have:
+we predict $a$ and $k$ are reliable across sessions and $g$, $c_1$--$c_4$ are not. If $g$ turns
+out reliable, our account is wrong, and we would want to know that.
+\item \textbf{Confirmation of what the 2025 early/late split is meant to isolate.} His AUC
+windows ($10$--$50$ vs $50$--$250$\,ms) look like the same local-versus-network decomposition we
+arrived at independently; if so, the two analyses should be directly comparable.
+\end{enumerate}
+
+\section*{Reproducing everything here}
+\begin{tabular}{ll}
+\toprule
+Real-data coupling test & \code{syn\_brain/scripts/ccep\_state\_dependence.py}\\
+Coupling comparison, 4 forms & \code{syn\_brain/scripts/coupling\_compare.py}, \code{coupling\_crossover.py}\\
+Virtual resection & \code{syn\_brain/scripts/resection\_v2.py}\\
+Localisation / montage & \code{syn\_brain/scripts/montage.py}, \code{effective\_radius.py}\\
+Per-region fitting & \code{syn\_brain/scripts/per\_region\_fit.py}\\
+Decision log (full history) & \code{syn\_brain/reports/DECISIONS.md}\\
+\bottomrule
+\end{tabular}
+\end{document}
