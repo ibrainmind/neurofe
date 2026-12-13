@@ -1924,3 +1924,57 @@ disconnection. One cannot be had without the other.
 wrong WITHIN a space we invented. Nothing here closes the gap to a real cortex. Diffusive
 coupling is also genuinely apt for some physics (electrotonic spread, propagation of
 perturbations); it is specifically tonic drive and synchronous pathology where it fails.
+
+### 2026-12-12 -- REAL DATA: cortex does not look diffusive. The Laplacian's key assumption fails.
+
+Davide Momi's "Milan CCEPs" (scripts/Import_data_Dave.ipynb, sub-01 downloaded from the Drive
+link in that notebook). First contact between this project and real data.
+
+**WHAT THE DATASET IS.** Cortico-cortical evoked potentials: DIRECT intracranial electrical
+stimulation in epilepsy patients, not TMS. 36 subjects. For sub-01: 7 runs, each a DIFFERENT
+stimulation site, with SIMULTANEOUS sEEG (139 bipolar contacts, all with 3-D coordinates) and
+scalp EEG (185 channels), 1 kHz, -300..+700 ms, ~40 trials per run. The stimulated contact is
+unambiguous in every run -- largest early response ~1900-2100 uV against a ~33 uV median (~58x).
+
+**WHAT DAVIDE IS DOING.** Canonical peak latencies, SVD of the evoked response into spatial
+eigenmodes, trial-wise topography similarity, and AUC split into 10-50 ms vs 50-250 ms. With the
+Momi 2025 title ("stimulation mapping excitability recurrence gradients") that is: EARLY = local
+excitability, LATE = network recurrence, mapped across cortex. That early/late split is exactly
+our local-vs-network decomposition -- we found a and k ride the direct local response and survive
+misspecification, while everything coupling-dependent rides the late component and does not.
+
+**WHY THIS DATASET FITS OUR GAPS.** (i) sEEG is near-ground-truth REGIONAL activity, the one
+thing we never had -- we could only validate at sensors. (ii) 7 stimulation sites in one subject
+satisfies the ~1-region-per-site montage constraint by construction. (iii) Stimulus amplitude is
+known and controlled -> the k-scaling test, our only validation with genuine ground truth.
+(iv) Surgical cohort -> the resection sign test. (v) CCEP stimulation is focal with an exactly
+known site, so the ki mask is nearly a delta rather than our 10 mm Gaussian spot -- localisation
+should be BETTER than our estimates, which were partly pessimistic because of that spot.
+
+**THE TEST WE RAN, AND IT IS THE DECISIVE ONE** (scripts/ccep_state_dependence.py).
+CCEP measures the input-output relation between two sites, which IS the coupling term. The forms
+diverge on how the response at j depends on j's OWN pre-stimulus state:
+    diffusive (Laplacian)  response ~ (E_i - E_j)  -> higher pre-stim at j => SMALLER response
+    non-diffusive          response ~ S(E_i)       -> no dependence
+Pooled over 89 responding contacts across all 7 stimulation sites:
+    rho(own pre-stim state at j, response at j)        +0.177
+    rho(OTHER contacts' state, response at j)          +0.024     <- global gain confound: absent
+    PARTIAL rho(own state | other contacts)            +0.144, positive in 73%, p = 2.7e-07
+Confounds handled: regression to the mean (predictor from -300..-200 ms, baseline -50..0 ms, so
+independent noise); global trial gain (partial correlation against the other contacts); static
+between-contact differences (every correlation is within-contact across trials).
+
+**RESULT: the diffusive prediction is CONTRADICTED IN SIGN.** Cortex shows a state-dependent
+GAIN at the receiving site -- a more active target responds MORE -- which is what the receiving
+node's own sigmoid does, and the opposite of what a difference-transmitting coupling does.
+
+**WHAT THIS MEANS FOR THE PROJECT.** The Laplacian's defining structural assumption does not
+hold in real cortex, at least on this measure. That promotes the resection sign-flip from "an
+artifact of our choice of synthetic teacher" to a live concern for any Laplacian-based surgical
+prediction. It also means Zheng's stability rationale buys a real numerical benefit at a real
+physical cost, and the trade is now measurable rather than arguable.
+
+**CAVEATS.** Single subject. "State" is the pre-stimulus standard deviation, a proxy for the
+model's E_j, not the same quantity. CCEP is electrical and focal, not TMS. The bipolar sEEG
+montage is itself a spatial derivative. Next: repeat across the other 35 subjects before any of
+this is load-bearing, and test the mean (not just the variability) as the state measure.
