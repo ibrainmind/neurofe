@@ -1,0 +1,336 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}\usepackage{booktabs}\usepackage{amsmath,amssymb}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}\textbf{Identifiable is not reportable:}\\[2pt]
+a robustness calculus for biomarkers derived from brain network models}
+\author{syn\_brain study}
+\date{13 December 2026}
+
+\begin{document}\maketitle\vspace{-0.8cm}
+
+\begin{abstract}\noindent
+Biophysical and control-theoretic brain network models are increasingly used to produce
+clinical indices --- excitation/inhibition ratios, coupling gains, controller and observer
+gains. Such an index is a \emph{functional} of fitted model parameters, and it inherits every
+weakness of the fit. Current practice validates these indices by goodness-of-fit or by
+correlation with an outcome, neither of which establishes that the number means what it is
+said to mean. We argue the relevant question is narrower and answerable in advance:
+\emph{which functionals of a fitted model are invariant enough to be reported at all?}
+We formalise this with three computable properties of any candidate index --- its
+\textbf{precision} under the Fisher information of the planned measurement, its
+\textbf{robustness} to deliberate model misspecification, and its \textbf{excitation
+requirement} --- and show that two of the three can be evaluated before a single subject is
+recruited. Applying this to a Jansen--Rit network identification pipeline, we find three
+results that motivate the framework: a parameter can be well determined in principle and still
+unrecoverable in practice; accuracy collapses under misspecification while \emph{rank ordering}
+survives ($\rho=0.91$ against $0.12$, depending on the parameter); and survival is predicted by
+\emph{where the information comes from} --- quantities carried by the directly driven response
+survive, quantities carried by the coupling term do not. We give an operational procedure,
+including a c-optimal experiment design that targets the index rather than the parameter vector,
+and a set of predictions that would falsify the framework. The practical consequence is a shift
+from validating indices after a cohort has been collected to screening them before.
+\end{abstract}
+
+\section{Introduction}
+
+A growing body of work fits mechanistic network models to brain recordings and reports the
+fitted quantities as candidate biomarkers. The appeal is clear: unlike a spectral feature or a
+learned embedding, a model parameter has a physiological name attached. But that name is a
+claim, and it is a strong one. It asserts that the number recovered from the data corresponds
+to the physiological quantity the model's equations call by that name.
+
+Three facts make that assertion fragile.
+
+First, \textbf{the model is wrong.} Every neural mass or network control model is a severe
+abstraction, and its errors are structural rather than stochastic.
+
+Second, \textbf{the quantity reported is usually not a parameter but a functional of
+parameters} --- a norm, a ratio, an eigenvalue, a regional average. Such a functional has its
+own identifiability and its own sensitivity to misspecification, which may be better or worse
+than those of its constituents, and which is rarely computed.
+
+Third, \textbf{standard validation does not test the claim.} Goodness-of-fit measures whether
+the model can reproduce the data; it is routinely excellent for models we know to be false.
+Correlation with a clinical outcome establishes predictive association, not that the index
+measures the mechanism it names.
+
+What is missing is a way to ask, of a specific number, whether it is \emph{reportable}: well
+enough determined by the measurement, and stable enough under the model being wrong, that
+quoting it is defensible. We propose such a calculus. It is deliberately modest --- it does not
+make a wrong model right --- but it is computable, and much of it is computable before data
+collection, which moves the question from post-hoc validation to study design.
+
+\section{Three observations that motivate the framework}
+
+The following come from a teacher--student identification study on a Jansen--Rit network model,
+in which synthetic data is generated from known parameters and fitted with the same pipeline a
+practitioner would use. All numbers are reproducible (\S8).
+
+\paragraph{Observation 1: identifiable is not findable.}
+The Cram\'er--Rao bound describes how much information the data contains, not how hard that
+information is to extract. In a two-node network with nine parameters, noise-free data, and no
+model mismatch, the global coupling gain has a Cram\'er--Rao bound of $0.75\%$ and a realised
+median error of $42\%$. Neither more iterations nor a second-order optimiser closed the gap;
+the fits terminate --- some on their own convergence criteria --- at points provably worse than
+a reachable global optimum. A bound is a statement about the data, not a promise about an
+estimator. Any calculus of reportability must therefore distinguish \emph{information} from
+\emph{attainment}, and a reported index should carry evidence that the particular fit
+converged, not merely that the problem was in principle solvable.
+
+\paragraph{Observation 2: accuracy dies under misspecification; rank ordering survives.}
+Fitting data generated by one coupling form with a model using a different one, held-out
+prediction error rose from $23\%$ to $76\%$ and parameter accuracy roughly halved --- yet the
+\emph{ordering of subjects} by the better parameters was almost unchanged ($\rho=0.96$ and
+$0.87$). This is the single most useful asymmetry we have found, because the clinical uses of a
+biomarker --- separating groups, tracking an individual over time --- are rank problems. They
+ask strictly less of a model than a quoted value does, and they survive correspondingly more.
+A framework for reportability should therefore grade indices separately for \emph{value} use
+and \emph{rank} use.
+
+\paragraph{Observation 3: survival is predicted by where the information comes from.}
+The split is not idiosyncratic. Grouping parameters by the part of the signal that carries
+them:
+
+\begin{center}\small
+\begin{tabular}{lrl}
+\toprule
+information carried by & median $\rho$ under misspecification & \\
+\midrule
+the directly driven, local response & $\mathbf{+0.91}$ & range $[+0.87,+0.96]$\\
+the network coupling term & $\mathbf{+0.12}$ & range $[-0.28,+0.58]$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Parameters whose information arrives through the mechanism being misspecified do not
+survive its misspecification; parameters whose information arrives by another route do. Stated
+that way it is almost tautological, which is a point in its favour: it means robustness can be
+\emph{anticipated} from the structure of the model rather than discovered after a failed study.
+
+\paragraph{A corollary worth testing in any particular case: aggregation helps, but less than
+hoped.} Norms and products are often assumed to be safer than their constituents, and sometimes
+they are: in Jansen--Rit, $c_1$ and $c_2$ are individually non-identifiable because only their
+product enters the dynamics. We measured whether aggregation rescues the fragile class under
+misspecification. The product $c_1c_2$ tracked at $\rho=+0.09$, no better than $c_1$ alone
+($+0.09$); the product $c_3c_4$ tracked at $+0.34$, \emph{worse} than $c_3$ alone ($+0.58$);
+a norm over all five coupling parameters reached $+0.31$. Aggregation lifted the class from
+$+0.12$ to $+0.31$ --- real, but short of a usable threshold. Aggregation is therefore a
+hypothesis to be checked per index, not a general defence.
+
+\section{The formulation}
+
+Let $\theta\in\mathbb{R}^p$ be the model parameters, $\xi$ the experimental design (stimulation
+sites and amplitudes, recording montage, duration), and $\varphi:\mathbb{R}^p\to\mathbb{R}$ the
+candidate index. We characterise $\varphi$ by three properties.
+
+\paragraph{(i) Precision.} With $F(\theta,\xi)$ the Fisher information of the planned
+measurement, first-order error propagation gives
+\[
+  \operatorname{var}\big(\hat\varphi\big)\;\gtrsim\;
+  \nabla\varphi(\theta)^\top F(\theta,\xi)^{-1}\nabla\varphi(\theta),
+\]
+the Cram\'er--Rao bound \emph{for the index}, not for the parameter vector. It requires only the
+model and the proposed design, so it is available before data collection. Where $F$ is singular
+--- a routine occurrence, since real models contain exactly degenerate directions --- the
+pseudo-inverse must be used with care: a direction with no gradient will otherwise be reported
+as perfectly determined, the exact inverse of the truth. The correct treatment is to detect
+zero (and numerically negligible) sensitivity explicitly and return $\infty$.
+
+\paragraph{(ii) Robustness.} Let $\mathcal{M}$ be a set of plausible alternative models, and let
+$\hat\varphi_{m\to m'}$ denote the index obtained when data generated under $m$ is fitted under
+$m'$. Define
+\[
+  R(\varphi)\;=\;\min_{m,m'\in\mathcal{M}}\;
+  \rho\Big(\varphi\big(\theta^{\text{true}}\big),\;\hat\varphi_{m\to m'}\Big),
+\]
+the worst-case rank correlation across the misspecification set. This is a simulation
+quantity, also available before data collection. The choice of $\mathcal{M}$ is a modelling
+judgement and should be stated: it bounds the claim to ``robust across these alternatives'',
+never ``robust''.
+
+\paragraph{(iii) Excitation requirement.} Identifiability is a property of the
+\emph{design}, not only of the model. In our measurements, sensitivity to a regional parameter
+is concentrated almost entirely at the stimulated site --- across ten stimulation sites, peak
+sensitivity was at the stimulated parcel in ten of ten, and better-connected sites were
+\emph{worse} off-target, not better ($\rho=-0.50$ between structural degree and off-site
+sensitivity). Roughly one region becomes resolvable per stimulation site. An index therefore
+carries a design requirement: how much controlled input it needs, and whether it is attainable
+at all from passive recording.
+
+\paragraph{Reportability classes.} Given thresholds $\varepsilon$ on precision and $\rho_0$ on
+robustness, fixed in advance:
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+class & condition & permitted use\\
+\midrule
+\textbf{R1 reportable as a value} & $\mathrm{CRB}\le\varepsilon$ and $R(\varphi)\ge\rho_0$ & quote the number\\
+\textbf{R2 reportable as a rank} & $R(\varphi)\ge\rho_0$, precision weaker & group contrasts, within-subject tracking\\
+\textbf{R3 descriptive only} & $R(\varphi)$ marginal & report with the misspecification set stated\\
+\textbf{R4 not reportable} & $R(\varphi)<\rho_0$ or no gradient & do not quote; redesign or drop\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The thresholds must be fixed before the computation, for the usual reason. In the
+worked example below we used $\varepsilon=25\%$ and $\rho_0=0.7$.
+
+\section{Solutions and operational procedure}
+
+The framework is only useful if it changes what one does. Five consequences follow, in
+increasing order of how much they alter current practice.
+
+\paragraph{S1. Design the experiment for the index, not for the parameter vector.}
+If the goal is a specific $\varphi$, the design should minimise \emph{its} variance rather than
+some omnibus criterion. With $c=\nabla\varphi(\theta)$ this is classical
+\emph{c-optimal design}:
+\[
+  \xi^\star \;=\; \arg\min_{\xi\in\Xi}\; c^\top F(\theta,\xi)^{-1} c ,
+\]
+locally at a nominal $\theta$, and solvable by the same forward model used for fitting.
+Concretely, for a stimulation study $\Xi$ is the set of montages, and the computation selects
+coil or electrode positions that sharpen the index. This is a substantial change: current
+practice typically chooses stimulation sites for anatomical or clinical convenience and then
+discovers what is identifiable. There is also a structural shortcut that makes the search
+affordable: a regional parameter shared by a group of nodes has a Jacobian column equal to the
+\emph{sum} of the member columns, so one per-node Jacobian scores every candidate parcellation
+and every candidate index without re-simulation.
+
+\paragraph{S2. Gate individual fits, and report the gate.}
+Observation 1 implies a per-subject fit may fail silently --- producing a smooth, plausible
+prediction with badly wrong parameters. A converged-looking fit is not evidence of convergence.
+In our study the final training loss separated trustworthy from untrustworthy fits and
+correlated with held-out error at $\rho=+0.79$ while being nearly uncorrelated with problem
+difficulty ($-0.26$), i.e.\ it measured convergence rather than how hard the subject was. Any
+pipeline reporting per-subject indices should publish its gate, the fraction of subjects it
+rejects, and the index distribution before and after gating.
+
+\paragraph{S3. Report ranks; validate by reliability, not by fit.}
+Observation 2 says rank use is far better founded than value use. The corresponding validation
+is \emph{test--retest}: fit the same subject twice and measure the reliability of the index. This
+requires no ground truth, is cheap, and tests precisely the property that rank use depends on.
+It also yields a falsification: the framework predicts which indices will be reliable, so an
+index predicted fragile that proves highly reliable refutes the analysis.
+
+\paragraph{S4. Calibrate with perturbation; deploy on passive recording.}
+Controlled stimulation gives strong identifiability but does not scale; passive recording scales
+but carries little information per session. The two are complementary rather than competing.
+The natural division is to use perturbation studies --- where excitation is controlled and
+partial ground truth is available --- to establish \emph{which} indices are reportable and in
+which class, and then to deploy only those indices on passive data. The calibration step is
+exactly the tier list of \S3.
+
+\paragraph{S5. Settle structural assumptions with perturbation data rather than by convention.}
+Structural choices are often inherited for numerical reasons and then treated as physiology. A
+Laplacian coupling, for instance, is attractive because it is linearly stable by construction
+and well conditioned --- but it is identically $\sum_k w_{jk}(E_k-E_j)$, i.e.\ it transmits only
+\emph{differences} and vanishes between synchronous regions. That is a strong physiological
+claim, and it is testable: stimulation--response data measures the input--output relation
+between two sites directly, which is what the coupling term is. In intracranial
+cortico-cortical evoked potential data the diffusive prediction was contradicted in sign
+(\S5). Where such a test is available, it should be run before the assumption is built upon,
+particularly if the model will be used to predict the effect of an intervention --- where in
+our simulations the same assumption inverted the predicted sign of a lesion.
+
+\section{Worked example}
+
+Applying the calculus to a Jansen--Rit network pipeline with
+$\varepsilon=25\%$, $\rho_0=0.7$, and $\mathcal{M}$ the four coupling forms we implemented:
+
+\begin{center}\small
+\begin{tabular}{llrrl}
+\toprule
+index & carried by & $R(\varphi)$ & class & note\\
+\midrule
+$a$ (excitatory rate) & driven response & $+0.96$ & \textbf{R1/R2} & value use needs a converged fit\\
+$k$ (input gain)      & driven response & $+0.87$ & \textbf{R1/R2} & \\
+regional $a$          & driven response & $+0.95$ & \textbf{R2} & needs $\sim$1 stimulation site per region\\
+norm over coupling    & coupling term   & $+0.31$ & \textbf{R3} & aggregation helps, insufficiently\\
+$g$, $c_1$--$c_4$     & coupling term   & $+0.12$ & \textbf{R4} & some anti-correlated with truth\\
+$k$ at an unstimulated site & ---       & ---     & \textbf{R4} & zero gradient; no design fixes it\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Two entries are worth emphasising. \emph{Regional} excitability reaches R2 despite
+individual values being biased by $6$--$14\%$, because the bias is close to a shared offset and
+rank is preserved --- the regional read-out is usable for localisation even though no single
+regional value should be quoted. And the last row is categorical rather than quantitative: a
+parameter with an identically zero Jacobian column is unmeasurable by construction, and no
+estimator, prior, or recording length changes that. Recognising R4-by-structure early is the
+cheapest saving the framework offers.
+
+\paragraph{An empirical anchor.} The misspecification set above is a set of models we chose,
+which bounds the claim. One structural assumption within it was tested against data: using
+intracranial stimulation with simultaneous depth and scalp recording, we asked whether cortex
+behaves diffusively, as a Laplacian coupling assumes. A diffusive coupling transmits only
+differences and therefore predicts that an already-active region shows a \emph{smaller} evoked
+response. Pooled over 89 responding contacts and 7 stimulation sites, with global trial-level
+gain partialled out, the dependence was \emph{positive} on three independent measures of
+cortical state ($+0.144$, $+0.172$, $+0.153$; $p$ between $2.7\times10^{-7}$ and
+$4.1\times10^{-12}$). The prediction is contradicted in sign. This is a single subject and
+requires replication, but it illustrates S5: the assumption was adjudicable, and adjudicating it
+was cheaper than discovering its consequences downstream.
+
+\section{Predictions that would falsify this}
+
+The framework is only scientific if it can fail. It predicts:
+
+\begin{enumerate}\itemsep2pt
+\item Indices classified R1/R2 will show high test--retest reliability; those classified R4 will
+not. A fragile-classified index that proves highly reliable in repeated sessions refutes the
+robustness analysis.
+\item An index whose Jacobian column is identically zero under a design will show
+chance-level reliability under that design, and improve only when the design changes --- not
+when the estimator, prior, or sample size changes.
+\item A quantity with a known ground-truth relationship --- for instance an input-gain parameter
+against stimulation amplitude, which must scale proportionally --- will recover that
+relationship if and only if it is classified reportable.
+\item c-optimal designs will outperform convenience designs \emph{for the targeted index},
+and not necessarily for others. If a convenience montage matches a c-optimal one on the target,
+the design machinery is not earning its complexity.
+\end{enumerate}
+
+\section{Limitations}
+
+The misspecification set is chosen, so robustness is always relative to a declared set of
+alternatives; a model error outside that set is not covered, and there is no way to bound what
+is outside it. The precision calculation is local, first-order, and at a nominal parameter
+value; where the likelihood is strongly non-quadratic it will be optimistic. Our empirical
+observations come from one model family and, for the real-data component, from one subject. We
+have not demonstrated clinical utility of any index --- the framework is about what may be
+reported, not about what is clinically useful, and an index can be perfectly reportable and
+clinically worthless.
+
+\section{Conclusion}
+
+Mechanistic models earn their place by being interpretable, but interpretability is a claim
+about particular numbers, and that claim is usually left untested. The question ``is this model
+right?'' has no useful answer. The question ``is this \emph{number} stable enough to report?''
+does, and much of it can be answered before a study is run --- from the model, the proposed
+design, and a declared set of alternatives. The cost is a simulation campaign; the saving is not
+recruiting a cohort to measure a quantity that could have been shown in advance to be
+unidentifiable, unattainable, or an artefact of a structural convention. Of the shifts the
+framework implies, two seem to us the most consequential: designing the experiment around the
+index one intends to report, and preferring rank-based claims, which ask less of a model and
+survive correspondingly more of its being wrong.
+
+\section*{Reproducibility}
+\small All numbers are from \code{ibrainmind/neurofe}, branch \code{node1v2\_study}.
+\code{syn\_brain/reports/DECISIONS.md} is the complete decision log, including pre-registered
+thresholds and the record of hypotheses that failed.
+Misspecification crossover: \code{syn\_brain/scripts/coupling\_crossover.py}.
+Real-data coupling test: \code{syn\_brain/scripts/ccep\_state\_dependence.py}.
+Design and regional analysis: \code{syn\_brain/scripts/montage.py},
+\code{effective\_radius.py}, \code{per\_region\_fit.py}.
+Attainment versus information: \code{syn\_brain/scripts/node1v2\_lm.py},
+\code{node1v2\_iters.py}.
+\end{document}
