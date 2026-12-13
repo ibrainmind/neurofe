@@ -1,0 +1,174 @@
+[ARCHIVED 2026-11-27: workflow stopped by William; see ARCHIVE_status_and_problems.txt]
+CDC PAPER PLAN: IDENTIFIABLE STABILITY MARGINS OF NEURAL MASS MODELS
+(v0.1, 2026-11-26; target CDC 2027, submission typically mid-March 2027)
+
+Working title
+  Identifiable stability margins of neural mass models: certifying excitation-inhibition
+  balance from evoked responses.
+
+Core claim
+  The individual synaptic parameters of a Jansen-Rit (JR) node (c1..c4) are not identifiable
+  from TMS-EEG, but its distance to instability is: the fold margin and the modulus margin are
+  functions of identifiable quantities only, can be certified for the nonlinear model, and can
+  be estimated from one session with known precision. That makes them candidate early-detection
+  readouts (E/I drift toward hyperexcitability in early AD; toward a beta-band oscillation in
+  parkinsonian loops).
+
+Network coupling (decided 2026-11-26): this paper is single-node; wherever the draft
+mentions a network extension, assume NON-DIFFUSIVE (rate-based, positive) coupling
+g * sum_j w_ij S(E_j(t - tau_ij)), not neurofe's Laplacian (see reports/DECISIONS.md).
+
+Background: syn_brain/paper/control_formulation.txt (sections 2, 4.5, 7.1) and
+syn_brain/scripts/jr_parameters_explainer.py (equilibria, ei_params, regime_linear, regime_crb).
+
+----------------------------------------------------------------------------------------------
+KEY MATHEMATICS (starting point; step S1 must verify)
+----------------------------------------------------------------------------------------------
+  Normalised filters N_a(s) = a^2/(s+a)^2, N_b(s) = b^2/(s+b)^2.
+  At an equilibrium, with local slopes (incl. tanh bounds) the open loop seen from the
+  pyramidal input is
+      L(s) = lambda_E N_a(s)^2 - lambda_I N_a(s) N_b(s)
+  so L depends only on (a, b, lambda_E, lambda_I). Small-signal TMS response (input into the
+  E channel, output v = E - I):
+      T(s) = kappa N_a(s) / (1 - L(s)) = kappa a^2 (s+a)^2 (s+b)^2 / D(s),   deg D = 6
+      D(s) = (s+a)^4 (s+b)^2 - lambda_E a^4 (s+b)^2 + lambda_I a^2 b^2 (s+a)^2
+  kappa lumps k, A/a and the readout gain.
+  Margins:
+      fold margin      m_F = 1 - L(0) = 1 - lambda_E + lambda_I
+      modulus margin   m_M = min_w |1 - L(jw)| = 1 / ||S||_inf,  S = 1/(1 - L);  w* = argmin
+  Lemma (to prove): (kappa, a, b, lambda_E, lambda_I) are generically globally identifiable
+  from T(s); hence m_F, m_M, w* are identifiable, while (c1..c4, A, B, vmax, ...) are not.
+  Nonlinear certificate: Lur'e form with three slope-restricted nonlinearities; multivariable
+  circle / Popov (or Zames-Falb) LMI with local slope sectors; certified robustness margin
+  rho* = largest sector scaling for which the LMI is feasible.
+
+----------------------------------------------------------------------------------------------
+STEPS, DELIVERABLES, PASS CRITERIA (fixed before results; do not change after seeing data)
+----------------------------------------------------------------------------------------------
+S1 Theory
+   Deliverable: theory/theory.txt (definitions, lemma + proof, certificate formulation),
+   theory/check_symbolic.py (sympy verification of L, T, D).
+   Pass: sympy confirms T(s) and D(s) from the 6-state linearisation; identifiability proof
+   is complete (states genericity conditions); reviewer independently re-derives L(s).
+
+S2 Numerical core + validation
+   Deliverable: code/margins.py (equilibrium, slopes, lambda's, L(jw), m_F, m_M, w*, T(s)),
+   experiments/s2_validate.py, results/s2_*.json, figures/s2_*.png.
+   Pass:
+     (a) small-pulse response from an independent finer-step integrator (scipy solve_ivp,
+         rtol 1e-8) matches the impulse response of T(s): relative L2 error < 5% over
+         0-300 ms at the three study points (balanced m=1,p=150; E-dominant m=1.87,p=105;
+         I-dominant m=0.53,p=240);
+     (b) over a (m, p) grid, sign(m_F) and m_M > 0 agree with eigenvalue stability of the
+         6x6 Jacobian at >= 99% of grid points (disagreements only within 1 grid cell of a
+         boundary);
+     (c) m_M -> 0 within one grid cell of every fold / Hopf boundary of the explainer map.
+
+S3 Nonlinear certificate
+   Deliverable: code/certificate.py (cvxpy LMI; install cvxpy into the repo .venv if
+   missing and record it), experiments/s3_certificate.py, results/s3_*.json, figures/s3_*.png.
+   Pass: LMI solves at the balanced point; zero false certificates (certified-stable where
+   simulation from perturbed initial conditions within the certified region diverges or
+   oscillates) over the grid; conservatism (rho* vs linear margin) reported. If infeasible
+   everywhere: report, propose fallback (local region / Zames-Falb), decision step decides.
+
+S4 Precision of margins vs parameters
+   Deliverable: experiments/s4_precision.py, results/s4_*.json, figures/s4_*.png.
+   (i) Cramer-Rao: delta-method SE of m_F, m_M (from the Fisher matrix of the 7 fitted
+       log-parameters, sigma = 0.42 uV) vs SE of c1, c4, c1*c2, c3*c4; three study points;
+       protocols SP1000 vs RICH.
+   (ii) Posterior: >= 12 random teachers (+-30%, stable active state), teacher on a 10x finer
+       step (avoid the inverse crime) + 0.42 uV noise; restarts + Laplace as in
+       scripts/laplace_calibration.py; 90% intervals for m_F, m_M.
+   Pass: H1 CRB(m_F) <= 10% at balanced and I-dominant points with RICH;
+         H2 90% coverage of m_F across teachers in [80%, 98%].
+   Compute cap: <= 2 h wall clock for (ii) on this laptop (4 CPUs); if a timing pilot says
+   more, reduce teachers / restarts and state it.
+
+S5 Detection power (early-detection experiment)
+   Deliverable: experiments/s5_detection.py, results/s5_*.json, figures/s5_*.png.
+   Healthy reference: balanced node (m=1, p=150). Shifts: m in {1.05, 1.1, 1.2, 1.4}
+   (toward E-dominant: hyperexcitability, AD-like) and m in {0.95, 0.9, 0.8, 0.7}
+   (toward I-dominant). For each: minimal detectable shift at alpha = 0.05, power 0.8,
+   using (a) m_F, (b) m_M, (c) the best single raw parameter; CRB-based, then a small Monte
+   Carlo check; ROC curves for one shift each direction.
+   Pass: computed and reported for both protocols; Monte Carlo agrees with CRB prediction
+   within a factor 2 (otherwise report why).
+
+S5 ADDITIONS (2026-11-26, from problem_reflection.txt ideas A and F; fixed before results)
+   (A) Unknown brain state: CRB with the tonic drive p ALSO free (8 log-parameters) at the
+       three study points, SP1000 and RICH; report SE of m_F, m_M vs c1, c4, c1*c2, c3*c4
+       and the inflation ratio (p free / p known).
+       H4: at >= 2 of 3 study points with RICH, freeing p inflates SE(m_F) by < 2x while
+       inflating SE of the best raw combination by >= 2x. Report either way.
+   (F) Profile-likelihood 90% intervals for m_F (constrained refit at fixed m_F) on the 4
+       teachers S4's Laplace intervals missed (#6, #15, #26, #27) plus 2 controls; report
+       whether they cover the truth. No threshold (diagnostic). Compute <= 30 min.
+
+S5b Network extension under NON-DIFFUSIVE coupling (added 2026-11-26, William: "mainly
+   focus on non-diffusive coupling"; criteria fixed before any S5b result)
+   Model: 10-node network (core/anatomy.load_anatomy(10), core/diffsim.py with
+   coupling_mode="non_diffusive"), coupling g * sum_j w_ij S(E_j(t - tau_ij)); g chosen in a
+   non-saturating range (N1 found ~100; state the choice) so nodes stay in an active,
+   stable state; report each node's operating-point shift caused by its in-degree
+   (mean drive g d_i S_bar acts like extra tonic drive p).
+   Theory: linearise the network: node i closed-loop transfer G_i(s) from coupling input to
+   E_i (uses the node's own L_i(s)), coupling block g W diag(S'(E_j*)) with delays
+   e^{-s tau_ij}. Certificate (delay-independent small gain on a positive interconnection):
+       m_net = 1 - rho( g W diag(S'(E_j*) ||G_j||_inf) )  > 0  =>  network equilibrium stable
+   for all delays (state and prove; refine with a diagonal scaling if cheap). Note the
+   centred variant (S - S_bar) has the same linearisation.
+   Deliverable: code/network_margins.py, experiments/s5b_network.py, results/s5b_*.json,
+   figures/s5b_*.png, theory/network_extension.txt.
+   Pass: (a) zero false certificates: over a sweep of g and the E/I multiplier m, every
+       network with m_net > 0 is stable in a linearised delayed check AND in a nonlinear
+       diffsim free run (2 s, small perturbation); (b) conservatism reported (certified g vs
+       the true stability limit found by the sweep); (c) CRB of m_net and of node margins at
+       10 nodes with a multi-site protocol (sites/amplitudes as in docs/network_study_plan.txt
+       N1, sigma 0.42 uV) vs CRB of raw parameters; H3: CRB(m_net) <= 10%.
+   (d) [idea C, added 2026-11-26] per-node margins (m_F, m_M of each node at its own
+       operating point) vs in-degree d_i and eigenvector centrality.
+       H5: Spearman(node m_M, d_i) <= -0.5 under non-diffusive coupling at the chosen g.
+       Report either way; compare with the Laplacian reference arm, where d_i should not
+       shift the operating point.
+   Compute cap: <= 1.5 h wall clock.
+   Neuroscience use: the network margin is the network-level "distance to instability";
+   early disease as a drift of node gains or coupling toward m_net = 0.
+
+S6 PDF draft
+   Deliverable: draft/build_draft.py (reportlab, core/report_style.py) -> draft/cdc_margins_draft.pdf
+   CDC-like structure: abstract, introduction (neuroscience motivation, prior art: Chong et
+   al. 2012 observers, Sepulchre-Drion-Franci mixed feedback, Scheffer early warning),
+   problem setup, main results (lemma, theorem, certificate), numerical study (S2-S5),
+   "How this conclusion could be wrong" (CLAUDE.md rule; top 2 risks checked), limitations,
+   references. Every number traceable to results/*.json.
+   Pass: reviewer finds no untraceable number and no claim beyond the evidence.
+
+S7 Adversarial close-out
+   Check the top 2 risks with quick experiments (e.g. margin identifiability under the
+   realistic teacher; sensitivity to the tanh bound / dt artifact), fold findings into the
+   draft, final review. Then STOP for William's review before LaTeX.
+   ADDITION (2026-11-26, idea B): large-signal excitability margin. For the three study
+   points and the S5 E/I shifts, compute dose-response curves (peak |response| vs pulse
+   amplitude, 10 ms pulse, amplitudes 10-4000) and the excitability threshold u_th =
+   smallest amplitude at which the incremental gain d(peak)/d(amp) exceeds 2x its
+   small-signal value (or the state crosses to another attractor). Report how u_th moves
+   with the E/I shift compared with m_F and m_M (sensitivity per unit shift). Diagnostic;
+   no threshold. Compute <= 30 min. This is the model analogue of motor-threshold /
+   recruitment-curve titration; state it as such in the draft.
+
+----------------------------------------------------------------------------------------------
+PROCESS (multi-agent loop per step)
+----------------------------------------------------------------------------------------------
+  worker   : executes the step, writes deliverables and steps/<S>/round<k>_worker.txt
+  reviewer : independently checks deliverables against the pass criteria, re-runs key code,
+             writes steps/<S>/round<k>_review.txt
+  decider  : ADVANCE / ITERATE (with concrete instructions) / ESCALATE (needs William);
+             writes steps/<S>/round<k>_decision.txt
+  Max 3 rounds per step; after round 3 the decider must ADVANCE (with caveats recorded) or
+  ESCALATE. Escalation stops the workflow.
+  Decisions of substance are also appended to reports/DECISIONS.md (append-only).
+
+Folder layout
+  plan.txt  theory/  code/  experiments/  results/  figures/  steps/  draft/
+  Run code from the repo root:  PYTHONPATH=. .venv/bin/python -m syn_brain.paper.cdc_margins.experiments.<name>

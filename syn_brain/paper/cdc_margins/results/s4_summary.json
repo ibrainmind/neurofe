@@ -1,0 +1,209 @@
+{
+ "H1": {
+  "balanced": {
+   "CRB_mF_rel_pct": 2.302502317191092,
+   "pass_": true
+  },
+  "I-dominant": {
+   "CRB_mF_rel_pct": 5.17918553986355,
+   "pass_": true
+  }
+ },
+ "H1_pass": true,
+ "H2": {
+  "coverage_mF_pct": 87.5,
+  "n_covered": 28,
+  "n": 32,
+  "band": [
+   80,
+   98
+  ],
+  "pass_": true,
+  "p_pass_if_calibrated": 0.9298142946786105,
+  "clopper_pearson_95": [
+   0.7100515798092443,
+   0.9648693468966886
+  ]
+ },
+ "coverage": {
+  "map": {
+   "m_F": {
+    "coverage_pct": 87.5,
+    "n_covered": 28,
+    "n": 32,
+    "z_mean": -0.06944261207301122,
+    "z_sd": 1.4773510647447268,
+    "z_rms": 1.4557414784597578,
+    "median_rel_se_pct": 2.821377379310597,
+    "median_abs_rel_err_pct": 1.9780811094608965
+   },
+   "m_M": {
+    "coverage_pct": 87.5,
+    "n_covered": 28,
+    "n": 32,
+    "z_mean": 0.11614929838083916,
+    "z_sd": 1.6285139372819766,
+    "z_rms": 1.6070692275267595,
+    "median_rel_se_pct": 7.031469594322859,
+    "median_abs_rel_err_pct": 4.5000847106856785
+   },
+   "lamE": {
+    "coverage_pct": 78.125,
+    "n_covered": 25,
+    "n": 32,
+    "z_mean": -4.556062051387175,
+    "z_sd": 23.35324473574211,
+    "z_rms": 23.432643947350957,
+    "median_rel_se_pct": 27.261279630691902,
+    "median_abs_rel_err_pct": 32.38169797001168
+   },
+   "lamI": {
+    "coverage_pct": 84.375,
+    "n_covered": 27,
+    "n": 32,
+    "z_mean": -0.2376437330302284,
+    "z_sd": 1.6205727232953382,
+    "z_rms": 1.612656193009962,
+    "median_rel_se_pct": 4.205054210103323,
+    "median_abs_rel_err_pct": 2.3229298384920396
+   },
+   "log_c1c2": {
+    "coverage_pct": 84.375,
+    "n_covered": 27,
+    "n": 32,
+    "z_mean": 0.2060986613170725,
+    "z_sd": 1.4944737722957149,
+    "z_rms": 1.4853057408405788,
+    "median_rel_se_pct": 0.6635521612960897,
+    "median_abs_rel_err_pct": 0.6515020931917284
+   },
+   "log_c3c4": {
+    "coverage_pct": 75.0,
+    "n_covered": 24,
+    "n": 32,
+    "z_mean": 0.23365152064933578,
+    "z_sd": 1.657210222030878,
+    "z_rms": 1.647760737897121,
+    "median_rel_se_pct": 0.5943102448044874,
+    "median_abs_rel_err_pct": 0.6535437275537503
+   }
+  },
+  "adam": {
+   "m_F": {
+    "coverage_pct": 84.375,
+    "n_covered": 27,
+    "n": 32,
+    "z_mean": -0.1959633930834737,
+    "z_sd": 1.6784953950017014,
+    "z_rms": 1.6636424962264718,
+    "median_rel_se_pct": 2.9327120395731274,
+    "median_abs_rel_err_pct": 3.1869211240952584
+   },
+   "m_M": {
+    "coverage_pct": 87.5,
+    "n_covered": 28,
+    "n": 32,
+    "z_mean": 0.16771722070442846,
+    "z_sd": 1.538651621529791,
+    "z_rms": 1.5236781494687255,
+    "median_rel_se_pct": 7.15678988864677,
+    "median_abs_rel_err_pct": 5.030498773205118
+   },
+   "lamE": {
+    "coverage_pct": 75.0,
+    "n_covered": 24,
+    "n": 32,
+    "z_mean": -0.21514437386148721,
+    "z_sd": 1.5238463806884133,
+    "z_rms": 1.5151993350854507,
+    "median_rel_se_pct": 32.63604351148312,
+    "median_abs_rel_err_pct": 30.057287980253236
+   },
+   "lamI": {
+    "coverage_pct": 81.25,
+    "n_covered": 26,
+    "n": 32,
+    "z_mean": -0.22191704965843811,
+    "z_sd": 1.4160385738277985,
+    "z_rms": 1.4112940890073595,
+    "median_rel_se_pct": 4.466993884362911,
+    "median_abs_rel_err_pct": 4.607395273244293
+   },
+   "log_c1c2": {
+    "coverage_pct": 87.5,
+    "n_covered": 28,
+    "n": 32,
+    "z_mean": -0.09653632562898196,
+    "z_sd": 1.313519406585596,
+    "z_rms": 1.2964319612533726,
+    "median_rel_se_pct": 0.7838109821951018,
+    "median_abs_rel_err_pct": 0.6114708599973114
+   },
+   "log_c3c4": {
+    "coverage_pct": 75.0,
+    "n_covered": 24,
+    "n": 32,
+    "z_mean": -0.1133276781566612,
+    "z_sd": 1.506335517085644,
+    "z_rms": 1.486937168681482,
+    "median_rel_se_pct": 0.6635821073155119,
+    "median_abs_rel_err_pct": 0.7068340860622522
+   }
+  }
+ },
+ "n_off_branch": 0,
+ "chi2_per_n": {
+  "median": 0.9867222094465651,
+  "max": 1.062386733689481
+ },
+ "settings": {
+  "N_TEACHERS": 32,
+  "N_STARTS": 15,
+  "ITERS": 300,
+  "LM_ITERS": 12,
+  "protocol": "RICH SP250+SP1000+SP4000+PP100+TR10+EI1000",
+  "p": 150.0,
+  "teacher": "RK4 dt=0.01 ms (student forward Euler 0.1 ms) + 0.42 uV iid noise"
+ },
+ "pilot": {
+  "s_per_iter_1teacher": 6.2214094797770185,
+  "polish_s_1teacher": 99.60247683525085,
+  "est_fit_min_per_group": 35.77310450871785,
+  "note": "Adam cost per iteration is overhead-bound (time almost flat in batch size: 15 vs 180 models measured 7.1 vs 7.9 s/it single-threaded before the pilot); 4 groups run in parallel.",
+  "est_total_wall_min": 45.75322835048039,
+  "meta": {
+   "date": "2026-11-26 17:27",
+   "sigma_uV": 0.42,
+   "hashes": {
+    "experiments/s4_precision.py": "d57ffdd5edb431f6",
+    "code/sim.py": "49954ffd8650b868",
+    "code/margins.py": "c88b1b20f269c0ae"
+   },
+   "node_py": "c54f6f9c0c07dd59"
+  }
+ },
+ "wall": {
+  "adam_mean_s_per_it": [
+   23.64311678091685,
+   23.69189072926839,
+   23.636450470288594,
+   23.664365146954854
+  ],
+  "polish_s": [
+   106.35454201698303,
+   105.1298439502716,
+   106.87276005744934,
+   103.70017695426941
+  ]
+ },
+ "meta": {
+  "date": "2026-11-26 20:14",
+  "sigma_uV": 0.42,
+  "hashes": {
+   "experiments/s4_precision.py": "8e22feecad9321b0",
+   "code/sim.py": "49954ffd8650b868",
+   "code/margins.py": "c88b1b20f269c0ae"
+  },
+  "node_py": "c54f6f9c0c07dd59"
+ }
+}

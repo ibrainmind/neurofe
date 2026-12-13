@@ -1,0 +1,103 @@
+CDC MARGINS PAPER: ARCHIVED (2026-11-27)
+Status record and problem list, kept so the work can be reused or restarted.
+
+DECISION (William, 2026-11-27): stop the CDC paper workflow. It was going too narrow and is not
+what is needed now. The main focus stays the teacher-student system-identification study
+(cortex / sub-cortex). The control work continues only as tools and insight for that study.
+Nothing was deleted. The workflow ended at S4, round 2 (escalated, see steps/S4/), and no
+agents are running.
+
+----------------------------------------------------------------------------------------------
+1. WHAT WAS DONE (all files in this folder)
+----------------------------------------------------------------------------------------------
+  S1 theory      PASS   theory/theory.txt, theory/check_symbolic.py (41/41 sympy checks)
+                        - Small-signal TMS response T(s) = kappa N_a(s) / (1 - L(s)), with
+                          L = lamE N_a^2 - lamI N_a N_b.
+                        - (kappa, a, b, lamE, lamI) are generically identifiable (a != b), so
+                          the fold margin m_F = 1 - lamE + lamI and the modulus margin
+                          m_M = min |1 - L(jw)| are identifiable. The c's, A, B and vmax are not.
+                        - kappa lumps the readout/leadfield gain, the stimulus gain and A/a, so
+                          the margins do not depend on the unknown head model or coil coupling.
+  S2 numerics    PASS   code/margins.py, experiments/s2_validate.py
+                        - Matches an independent fine-step solver to < 0.5%.
+                        - m_M is unsigned: stability needs m_F > 0 and a Nyquist count too.
+                        - Real pulses (SP250-SP4000) are strongly nonlinear, 30-96% off T(s).
+  S3 certificate PASS   code/certificate.py (cvxpy Popov / circle LMIs), experiments/s3_*
+                        - rho* tracks m_M (Spearman 0.91); 0 false certificates over 23,414 runs.
+                        - Local only: the certified pulse is ~2-37 against 1000 for SP1000.
+  S4 precision   H1, H2 pass; round 2 not run
+                        code/sim.py, experiments/s4_precision.py, s4_outliers.py
+                        - CRB of m_F: 2.8% / 5.2% (balanced / I-dominant, 8 s settle);
+                          coverage 28/32.
+                        - The margins are NOT uniquely precise: c3*c4 is as good under RICH.
+                          They win where a loop saturates (E-dominant).
+                        - A 1.5 s settle made the balanced point look too precise; the sandwich
+                          SE is 1.15x the naive one; the Laplace intervals have heavy tails.
+                        - Without EI1000 (which TMS cannot deliver), the E-dominant margins drop
+                          to 22-26%.
+  Synthesis             problem_definition_v2.txt, problem_reflection.txt
+                        steps/*/round*_{worker,review,decision}.txt: full audit trail.
+
+KEY SCIENTIFIC FINDING (worth keeping regardless of the paper)
+  On the active branch, shifting E/I toward excitation RAISES the local margin, because the
+  excitatory loop saturates. "Hyperexcitability" therefore shows up as nearness to a state
+  switch (distance to the fold, large-pulse threshold), not as a small local margin. A
+  single local stability number would mislabel an AD-like shift as healthier.
+
+----------------------------------------------------------------------------------------------
+2. PROBLEMS GENERATED, AND THEIR VALUE FOR THE TEACHER-STUDENT STUDY
+----------------------------------------------------------------------------------------------
+Value: HIGH = directly speeds up or de-risks the current network sys-id;
+MED = useful later (real data, sub-cortex); LOW = mainly a paper or theory topic.
+
+  #   Problem                                              Value for teacher-student      Reuse
+  --  ---------------------------------------------------  -----------------------------  ------------------
+  P1  Identifiable reparametrisation: fit (kappa, a, b,     HIGH. Removes sloppy and       theory.txt,
+      lamE, lamI) or loop gains instead of c1..c4           symmetry directions from the   margins.py
+                                                            student; kappa absorbs the
+                                                            unknown leadfield/coil gain.
+  P2  System-ID initialisation (subspace / ERA on near-     HIGH. Attacks the main         T(s) form in
+      impulse responses), multiple shooting, prediction-    bottleneck (single fits miss;  theory.txt
+      error / observer fitting                              loss spread 1-6 orders across
+                                                            restarts).
+  P3  Stability certificates for teachers and students      HIGH. Screens invalid teachers certificate.py
+      (Popov / small-gain LMIs); penalty keeping the        (e.g. teacher 3) and stops the
+      student in a certified region                         optimiser wandering into
+                                                            oscillation.
+  P4  Sampled-data verification of the simulator (hold +    HIGH (shown). The diffsim hold reports/DECISIONS.md
+      Euler step on high-gain terms)                        artifact was found this way.   2026-11-27
+  P5  Unknown brain state p: which quantities stay          HIGH. Real data never give p;  plan.txt S5(A),
+      identifiable when the tonic drive is free             the non-diffusive mean drive   never run
+                                                            acts like p (likely why its
+                                                            c1*c2 fails).
+  P6  Protocol-indexed identifiability: which input class   HIGH. EI1000 is not TMS-       s4_crb.json,
+      (sites, amplitudes, paired pulses, excitatory only)   deliverable; replaces the      review_scratch/
+      makes which quantity precise; observable amplitude    oracle amplitude calibration   r2b_noEI.json
+      calibration                                           (true-k leak).
+  P7  Honest intervals (sandwich SE, profile likelihood)    MED-HIGH. Needed for the       s4_outliers.json
+                                                            network gate's coverage
+                                                            criterion.
+  P8  Distance to a state switch (fold distance, large-     MED. The right readout for     problem_definition_v2
+      pulse threshold) as the excitability readout          AD-like hyperexcitability;     R1
+                                                            matters at the readout stage.
+  P9  Positive (non-diffusive) network certificates;        MED. Admissible g range per    control_formulation
+      centred coupling; hub vulnerability vs in-degree      coupling, before scaling; hub  2.3, 7.2; plan S5b
+                                                            result is a biology finding.
+  P10 Closed-loop identification of local vs network        MED -> HIGH for sub-cortex.    closed_loop_framework
+      loops (observer / controller split)                   It is the core of the cortex/  sections 2.7, 5
+                                                            sub-cortex problem.
+  P11 Model reduction (Hankel singular values): how many    MED. Decides tiers (S1/S2/S3)  not started
+      combinations a network can reveal                     before fitting.
+  P12 Margins as a readout (m_F, m_M), Popov robustness     LOW now. A paper topic; not    S1-S4 outputs
+                                                            needed for sys-id.
+  P13 Large-signal margin theory, homeostasis as slow       LOW now. Theory / journal.     problem_reflection
+      integral control, model-light margin estimation                                      D, E
+
+----------------------------------------------------------------------------------------------
+3. IF THE PAPER IS RESTARTED
+----------------------------------------------------------------------------------------------
+  - Resume from steps/S4/round2_decision.txt (questions Q1-Q4) and problem_definition_v2.txt
+    (Q5-Q10). The workflow script is in the Claude session directory; the plan and pass
+    criteria in plan.txt are still fixed.
+  - Recommended headline if restarted: "margins survive saturation; precision is indexed by
+    the input class; excitability needs a distance-to-switch, not a local margin".

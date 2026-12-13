@@ -1,0 +1,43 @@
+S4 ROUND 2 DECISION (decider, 2026-11-26): ESCALATE (HOLD FOR WILLIAM'S REVIEW)
+==============================================================================
+
+WHY ESCALATE, NOT ITERATE OR ADVANCE
+- William asked: "we could hold on current stages, and review previous steps and then resume".
+  That request outranks the workflow script. The worker correctly ran nothing, and the reviewer
+  confirmed it: no file under cdc_margins is newer than round1_decision.txt apart from the review
+  files, and DECISIONS.md ends with the round-1 entry.
+- ADVANCE is not justified. H1 and H2 pass (H1 2.30%/5.18%, or 2.83%/5.18% at an 8 s settle;
+  H2 28/32). But the round-2 fixes P1-P6 are missing work, not a scientific result. The numbers
+  S5/S6 would quote are still transient-inflated.
+- ITERATE would mean resuming before William's review, which he asked us not to do.
+- There are also two design choices that could change what the paper claims. They need William.
+
+QUESTIONS FOR WILLIAM (answer before resuming S4 round 2)
+Q1 EI1000 / P7. EI1000 routes 50% of the pulse into the I channel (to_i = 0.5), which TMS cannot
+   do. Without EI1000, H1 still passes (m_F 3.4% / 5.7%). But at the E-dominant point, m_F goes
+   3.8% -> 26% and m_M 4% -> 22% (review_scratch/r2b_noEI.json). Options:
+     (a) Make P7 mandatory, as an information-only row (recommended by reviewer and decider).
+         RICH stays the protocol for H1; thresholds are unchanged.
+     (b) Additionally redefine "RICH" as excitatory-only for every number the paper quotes.
+         This is a protocol change, so it must be decided before round-2 results exist.
+   E-dominant wording under (a): "identifiable, not precise, with excitatory-only TMS".
+Q2 Primary likelihood for H2 coverage in round 2 (P4): sandwich SE (recommended) or the
+   baseline-corrected correct likelihood. Log the choice in DECISIONS.md BEFORE coverage is
+   computed, together with the P3c finite-difference rule (h = 1e-4).
+Q3 Run-time choices from earlier steps that William should ratify or reject during his review:
+   - S2(b): passes only under the signed/winding reading of m_M (literal reading 92.4%).
+   - S2(c): the 1e-3 threshold was chosen by the worker, and the metric was corrected after run 1.
+   - S3 criterion 2: rests on a ruling that 2 flagged states are not false certificates.
+   - S4: the teacher filter was relaxed from 1e-3 mV to 1 mV before any coverage was seen.
+Q4 Scope. S2 and S3 hold only for small signals; real SP1000/RICH pulses lie 33-500x outside the
+   S3 certified region. Confirm that the paper claims a local (small-signal) result only.
+
+TO RESUME (once William has answered)
+- Run S4 round 2 = round1_decision.txt P1-P6, plus P7 per Q1, with the likelihood fixed per Q2.
+- Priority: P1 stationary CRB (8 s settle or start at the equilibrium) -> P7 row -> P3 Laplace
+  h = 1e-4 -> P4 sandwich SEs -> P2 stationary posterior -> P5 outlier rewrite -> P6 hashes.
+- Also fix the stale S3 script hashes and the S2/S3 captions at that point.
+- Thresholds are unchanged. Nothing on disk needs undoing.
+
+DECISIONS.md: no entry was appended this round. The hold is procedural, and the design choices
+are escalated, not decided. The resumed round must log the Q1/Q2 answers before computing.

@@ -263,6 +263,180 @@ def fig_hysteresis(path):
     return dict(lo=lo, hi=hi + 1, down=down, ramp=[float(v) for v in ramp], cold=[float(v) for v in cold])
 
 
+def regime_linear(m, p):
+    """Linearisation of the active state at (m, p): slopes, tanh-bound slopes, DC loop gains, dominant pole."""
+    t = ei_params(m)
+    e = max(equilibria(p, m), key=lambda q: q["v"])
+    S = lambda v: _S(v, t)                                                    # noqa: E731
+    dS = lambda v: t["r"] * S(v) * (1 - S(v) / t["vmax"])                    # noqa: E731
+    sP, sE, sI = dS(e["v"]), dS(t["c1"] * e["P"]), dS(t["c3"] * e["P"])
+    gP = 1 / np.cosh(S(e["v"]) / U) ** 2                                      # slope of the tanh input bounds
+    gE = 1 / np.cosh(t["c2"] * S(t["c1"] * e["P"]) / U) ** 2
+    gI = 1 / np.cosh(t["c4"] * S(t["c3"] * e["P"]) / U) ** 2
+    kP = t["A"] / t["a"] * gP * sP                                            # mV of P per mV of v (DC)
+    lamE = kP * t["A"] / t["a"] * gE * t["c1"] * t["c2"] * sE                  # excitatory loop gain (DC)
+    lamI = kP * t["B"] / t["b"] * gI * t["c3"] * t["c4"] * sI                  # inhibitory loop gain (DC)
+    return dict(v=e["v"], sP=sP, sE=sE, sI=sI, gE=gE, gI=gI, lamE=lamE, lamI=lamI, f=e["f"], re=e["re"],
+                closed_dc=1 / (1 - (lamE - lamI)))
+
+
+def regime_crb(cache, gain, sigma=0.42, h=1e-4):
+    """Cramér-Rao bounds for k, a, b, c1*c2, c3*c4 (and c1 alone) at the three study points, single pulse vs RICH."""
+    if cache.exists():
+        return json.load(open(cache))
+    import dataclasses
+    out = {}
+    for name, (m, p_) in STUDY_POINTS.items():
+        t0 = ei_params(m)
+        base = np.array([t0[n] for n in FIT])
+        thetas = [base]
+        for i in range(len(FIT)):
+            for sgn in (+1, -1):
+                tt = base.copy(); tt[i] *= np.exp(sgn * h); thetas.append(tt)
+        th = np.array(thetas)
+        res = {}
+        for prot in ("SP1000", "RICH"):
+            stims = [dataclasses.replace(node.STIMS[c], tonic=float(p_)) for c in PROTOCOLS[prot]]
+            with torch.no_grad():
+                y = node.simulate({n: torch.tensor(th[:, i]) for i, n in enumerate(FIT)}, stims, gain=gain).numpy()
+            J = np.stack([(y[1 + 2 * i] - y[2 + 2 * i]) / (2 * h) for i in range(len(FIT))], -1).reshape(-1, len(FIT))
+            cov = np.linalg.pinv(J.T @ J / sigma ** 2, rcond=1e-15)
+            def se(coef):
+                v = np.zeros(len(FIT))
+                for n, c in coef.items():
+                    v[FIT.index(n)] = c
+                return float(np.sqrt(max(v @ cov @ v, 0))) * 100
+            res[prot] = {"k": se({"k": 1}), "a": se({"a": 1}), "b": se({"b": 1}), "c1·c2": se({"c1": 1, "c2": 1}),
+                         "c3·c4": se({"c3": 1, "c4": 1}), "c1 alone": se({"c1": 1}), "c4 alone": se({"c4": 1}),
+                         "peak": float(np.abs(y[0]).max())}
+        out[name] = res
+    json.dump(out, open(cache, "w"), indent=1)
+    return out
+
+
+def fig_regimes(path, lin, crb, gain):
+    import dataclasses
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.1), gridspec_kw={"width_ratios": [1.2, 1, 1.3]})
+    cols = {"I-dominant": "#2a9d8f", "balanced": "#264653", "E-dominant": "#e76f51"}
+    ax = axes[0]
+    tt = np.arange(node.T_WIN) - node.ONSET
+    for name, (m, p_) in STUDY_POINTS.items():
+        t0 = ei_params(m)
+        with torch.no_grad():
+            y = node.simulate({n: torch.tensor([t0[n]]) for n in FIT},
+                              [dataclasses.replace(node.STIMS["SP1000"], tonic=float(p_))], gain=gain).numpy()[0, 0]
+        ax.plot(tt, y, color=cols[name], lw=1.1, label=f"{name} (m = {m}, p = {p_})")
+    ax.set_xlim(-10, 290); ax.set_xlabel("ms after pulse"); ax.set_ylabel("EEG (µV)")
+    ax.set_title("Single-pulse response"); ax.legend(fontsize=6.5, frameon=False)
+    ax = axes[1]
+    names = list(STUDY_POINTS)
+    x = np.arange(3)
+    ax.bar(x - 0.18, [lin[n]["lamE"] for n in names], 0.34, color="#1f6fb4", label="excitatory loop λ_E")
+    ax.bar(x + 0.18, [lin[n]["lamI"] for n in names], 0.34, color="#c0392b", label="inhibitory loop λ_I")
+    ax.set_xticks(x, names); ax.set_ylabel("loop gain at rest (DC)"); ax.set_yscale("log")
+    ax.set_title("How strongly each loop feeds back")
+    ax.legend(fontsize=6.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2)
+    ax = axes[2]
+    q = ["k", "a", "b", "c1·c2", "c3·c4"]
+    xx = np.arange(len(q))
+    for j, n in enumerate(names):
+        ax.bar(xx + (j - 1) * 0.27, [min(crb[n]["RICH"][k_], 1e4) for k_ in q], 0.26, color=cols[n], label=n)
+        ax.scatter(xx + (j - 1) * 0.27, [min(crb[n]["SP1000"][k_], 1e4) for k_ in q], marker="_", s=60, color="k",
+                   zorder=3, label="single pulse" if j == 0 else None)
+    ax.set_yscale("log"); ax.set_xticks(xx, q); ax.axhline(20, color="0.5", ls=":", lw=0.8)
+    ax.set_ylabel("Cramér–Rao bound (%)"); ax.set_title("What can be identified (bars: rich; ticks: single pulse)",
+                                                        fontsize=8)
+    ax.legend(fontsize=6.3, frameon=False, ncol=2)
+    fig.tight_layout(); fig.savefig(path, bbox_inches="tight"); plt.close(fig)
+
+
+def linear_regimes_section():
+    """Section 5.6: linearisation of the three E/I regimes and what is identifiable in each."""
+    gain = float(json.load(open(OUT / "analysis.json"))["gain"])
+    lin = {n: regime_linear(m, p_) for n, (m, p_) in STUDY_POINTS.items()}
+    crb = regime_crb(FIG / "regime_crb.json", gain)
+    s = [PageBreak(), P("5.6  A linearised view of the three regimes", H2)]
+    s.append(P(
+        "Around its resting state each column behaves like a small linear system, and the loop parameters only matter "
+        "through a few effective gains. Writing δ for small deviations from rest, the linearised equations are"))
+    s.append(P("d²δP/dt² = A·a · g<sub>P</sub>·S'<sub>P</sub> · (δE − δI) − 2a · dδP/dt − a² · δP", EQ))
+    s.append(P("d²δE/dt² = A·a · [ g<sub>E</sub>·c2·c1·S'<sub>E</sub> · δP + k·u(t) ] − 2a · dδE/dt − a² · δE", EQ))
+    s.append(P("d²δI/dt² = B·b · g<sub>I</sub>·c4·c3·S'<sub>I</sub> · δP − 2b · dδI/dt − b² · δI", EQ))
+    s.append(P(
+        "S'<sub>P</sub>, S'<sub>E</sub>, S'<sub>I</sub> are the sigmoid slopes of the pyramidal cells and the two "
+        "interneuron populations at rest (maximum 0.70), and g<sub>P</sub>, g<sub>E</sub>, g<sub>I</sub> the slopes of "
+        "neurofe's tanh input bounds (1 = not saturated). At steady state each loop multiplies the pyramidal potential by "
+        "a <b>loop gain</b>: λ<sub>E</sub> = (A/a)·g<sub>P</sub>S'<sub>P</sub> · (A/a)·g<sub>E</sub>·c1·c2·S'<sub>E</sub> "
+        "for the excitatory loop (positive feedback) and λ<sub>I</sub> = (A/a)·g<sub>P</sub>S'<sub>P</sub> · "
+        "(B/b)·g<sub>I</sub>·c3·c4·S'<sub>I</sub> for the inhibitory loop (negative feedback). The column's response to a "
+        "slow input is scaled by 1 / (1 − λ<sub>E</sub> + λ<sub>I</sub>); the eigenvalues of the linearised system give "
+        "the ringing frequency and how fast it dies out."))
+    rows = [["Regime (m, p)", "E − I", "S'P", "S'E·gE", "S'I", "λE", "λI", "1/(1−λE+λI)", "Ringing", "Damping"]]
+    for n, (m, p_) in STUDY_POINTS.items():
+        L = lin[n]
+        rows.append([f"{n} ({m}, {p_})", f"{L['v']:.1f} mV", f"{L['sP']:.2f}", (f"{L['sE'] * L['gE']:.4f}" if L['sE'] * L['gE'] >= 1e-3 else f"{L['sE'] * L['gE']:.1e}"),
+                     f"{L['sI']:.2f}", f"{L['lamE']:.1e}" if L['lamE'] < 0.01 else f"{L['lamE']:.2f}",
+                     f"{L['lamI']:.2f}", f"{L['closed_dc']:.2f}", f"{L['f']:.1f} Hz", f"{L['re']:.1f} /s"])
+    s += [table(rows, [0.17, 0.08, 0.06, 0.09, 0.06, 0.08, 0.07, 0.13, 0.1, 0.16], font=7.0),
+          P("Table 7a. Linearisation of the active state at the three tested operating points (computed from the "
+            "equations). λ = loop gain; damping = real part of the slowest eigenvalue (more negative = ringing dies "
+            "faster).", CAP)]
+    fig_regimes(FIG / "regimes.png", lin, crb, gain)
+    s.append(img(FIG / "regimes.png", "Figure 9b. Left: the single-pulse response in each regime. Middle: effective "
+                                      "loop gains at rest (log scale); the excitatory loop is effectively switched off "
+                                      "in the excitation-dominant column. Right: Cramér–Rao bounds for the identifiable "
+                                      "quantities with the rich protocol (bars) and a single pulse (ticks; values above "
+                                      "10,000% capped)."))
+    q = ["k", "a", "b", "c1·c2", "c3·c4"]
+    rows = [["Quantity"] + [f"{n}: single / rich" for n in STUDY_POINTS]]
+    for k_ in q:
+        rows.append([k_] + [f"{pct(crb[n]['SP1000'][k_])} / {pct(crb[n]['RICH'][k_])}" for n in STUDY_POINTS])
+    s += [table(rows, [0.16, 0.28, 0.28, 0.28], font=7.2),
+          P("Table 7b. Cramér–Rao bounds (0.42 µV noise) for the quantities that can be identified, at each regime, "
+            "for one neurofe pulse and for the rich protocol.", CAP)]
+    b, e_, i_ = crb["balanced"], crb["E-dominant"], crb["I-dominant"]
+    Lb, Le, Li = lin["balanced"], lin["E-dominant"], lin["I-dominant"]
+    s.append(P("Reading each regime", H2))
+    s += bullets([
+        f"<b>Balanced (m = 1, p = 150): both loops engaged, long alpha ringing.</b> The pyramidal cells sit at threshold "
+        f"(slope {Lb['sP']:.2f}, the maximum). The inhibitory loop is the stronger (λ<sub>I</sub> {Lb['lamI']:.1f} vs "
+        f"λ<sub>E</sub> {Lb['lamE']:.2f}), so net feedback is negative and slow inputs are passed at only "
+        f"{100 * Lb['closed_dc']:.0f}%; weak damping ({Lb['re']:.1f} /s) lets a {Lb['f']:.0f} Hz ringing last about half "
+        f"a second, and every cycle carries information about the loops. <b>Critical parameters:</b> c3·c4 and b, "
+        f"which set the ringing frequency and decay (bounds {pct(b['SP1000']['c3·c4'])} and {pct(b['SP1000']['b'])} "
+        f"from one pulse), then c1·c2 ({pct(b['SP1000']['c1·c2'])}). With the rich protocol all are below "
+        f"{pct(max(b['RICH']['c1·c2'], b['RICH']['c3·c4']))}. <b>Meaning:</b> the most measurable state: an inhibitory "
+        "loop strength and its time constant (GABAergic function) and a measurable excitatory loop.",
+        f"<b>Excitation-dominant (m = 1.87, p = 105): saturated excitation, inhibition-only response.</b> The pyramidal "
+        f"potential is above threshold ({Le['v']:.1f} mV) and the excitatory interneurons fire at their maximum, so the "
+        f"excitatory loop gain collapses to λ<sub>E</sub> ≈ {Le['lamE']:.4f}: changing c1 or c2 changes nothing in the "
+        f"linear response. What remains is the inhibitory loop (λ<sub>I</sub> {Le['lamI']:.1f}) with strong damping "
+        f"({Le['re']:.0f} /s, gone in ~60 ms). <b>Critical parameters:</b> only k and a from a single pulse (b "
+        f"{pct(e_['SP1000']['b'])}, loop products effectively unidentifiable); the rich protocol pushes the column out "
+        f"of saturation transiently (large pulses, inhibitory-population injection), recovering c1·c2 "
+        f"{pct(e_['RICH']['c1·c2'])} and c3·c4 {pct(e_['RICH']['c3·c4'])}. <b>Meaning:</b> paradoxically, a column with "
+        "excitation-favouring connections behaves, at its resting state, as an inhibition-only system; the quantity of "
+        "most clinical interest in hyperexcitable states (excitatory loop strength) is visible only with protocols "
+        "that probe the nonlinearity.",
+        f"<b>Inhibition-dominant (m = 0.53, p = 240): partially engaged, slower rhythm.</b> The pyramidal cells sit "
+        f"below threshold ({Li['v']:.1f} mV, slope {Li['sP']:.2f}); the excitatory interneurons are in their sensitive "
+        f"range, so both loops contribute (λ<sub>E</sub> {Li['lamE']:.2f}, λ<sub>I</sub> {Li['lamI']:.2f}), giving a "
+        f"slower {Li['f']:.1f} Hz ringing damped at {Li['re']:.0f} /s (~90 ms, few cycles). <b>Critical parameters:</b> "
+        f"c3·c4 is moderately constrained by one pulse ({pct(i_['SP1000']['c3·c4'])}), c1·c2 not "
+        f"({pct(i_['SP1000']['c1·c2'])}); the rich protocol brings them to {pct(i_['RICH']['c3·c4'])} and "
+        f"{pct(i_['RICH']['c1·c2'])}. <b>Meaning:</b> an inhibition-heavy, slowed state; the inhibitory loop is the "
+        "dependable marker, the excitatory loop needs multi-condition stimulation.",
+    ])
+    s.append(P(
+        "<b>General rule.</b> How much the data say about a loop depends on three things: its effective gain at the "
+        "operating point (connection strength × sigmoid slope × input-bound slope), how long its ringing lasts "
+        "(1 / damping), and how different its signature is from the other loop's. Anatomical balance (m) and effective "
+        "balance (λ<sub>E</sub> vs λ<sub>I</sub>) are not the same thing: in all three regimes the effective feedback "
+        "is inhibition-dominated, most extremely when the connections favour excitation. In every regime a single pulse "
+        "reliably identifies k and a; the loops need the rich protocol."))
+    return s
+
+
 def dt_check(cache):
     """Is a limit cycle real or a product of neurofe's Euler step? Compare dt = 0.1 ms and 0.01 ms (cached)."""
     if cache.exists():
@@ -616,7 +790,8 @@ def ei_section():
         "parameter or integrator differences (Table 4). The well-behaved region for fitting is the active state away "
         "from both transitions.",
     ])
-    s.append(P("5.6  What this means for an E/I-balance biomarker", H2))
+    s += linear_regimes_section()
+    s.append(P("5.7  What this means for an E/I-balance biomarker", H2))
     s += bullets([
         "The clinically interesting state, too much excitation, is exactly where a conventional single-pulse protocol "
         "is least informative; the reason is saturation of the excitatory interneurons, not noise. Richer protocols "

@@ -1,0 +1,253 @@
+PROBLEM DEFINITION v2  (CDC margins paper)
+Synthesis agent, 2026-11-26. Written during William's hold ("we could hold on current stages,
+and review previous steps and then resume"). Nothing was computed and no file except this one
+and an appended block in problem_reflection.txt was written. The S4 round-2 work (P1-P7) has
+not been run. All numbers below are quoted from existing files:
+  results/s4_summary.json, steps/S4/review_scratch/r2_settle.json, r2b_noEI.json,
+  r1_sandwich.json, steps/S1-S4/round*_decision.txt, problem_reflection.txt (ideas A-O).
+Note: draft/build_draft.py does not exist yet (S6 has not started), so there is no draft to
+check against. Fixed pass criteria in plan.txt are NOT changed by anything here.
+
+==============================================================================================
+1. THE PROBLEM AS CURRENTLY DEFINED, AND WHAT THE EVIDENCE NOW SUPPORTS
+==============================================================================================
+Current definition (plan.txt, "Core claim")
+  The synaptic gains c1..c4 of a Jansen-Rit node are not identifiable from TMS-EEG, but its
+  distance to instability is: m_F and m_M are functions of identifiable quantities only, can
+  be certified for the nonlinear model, can be estimated from one session with known
+  precision, and are candidate early-detection readouts (AD hyperexcitability; PD beta).
+
+Claim by claim
+
+  (a) "Margins are identifiable, gains are not."
+      SUPPORTED for small signals (S1 lemma, proved, sympy-checked; genericity a != b sharp).
+      Extra property not yet used in the framing: L(s) does not contain kappa, and kappa lumps
+      the leadfield/readout gain, the stimulus gain k and A/a (theory.txt l.38-41). So the
+      margins are invariant to an unknown leadfield and coil coupling. That is a real
+      physical-constraint advantage for scalp EEG and is currently unstated.
+      NOT PROVED for the real protocols: SP1000 responses are 30-96% off T(s) (S2). Under the
+      real pulses identifiability is a numerical (CRB) statement only.
+
+  (b) "Can be certified for the nonlinear model."
+      SUPPORTED ONLY LOCALLY. Popov/circle LMIs work and track m_M (Spearman 0.91, zero
+      false certificates), but the certified pulse amplitude is ~2-37 vs 1000 for SP1000
+      (33-500x outside). rho* certifies robustness to slope uncertainty, not the response
+      to real TMS pulses.
+
+  (c) "Estimated with known precision."
+      SUPPORTED with qualifiers. H1 and H2 pass (m_F CRB 2.30% / 5.18%; 2.83% / 5.18% at an
+      8 s settle; coverage 28/32). Qualifiers:
+        - stationarity: the 1.5 s settle inflated balanced-point precision (m_M 14% -> 26%,
+          c1 2.1% -> 6.9% at 8 s);
+        - noise model: baseline correction makes sandwich SE(m_F) a median 1.15x naive;
+        - Laplace tails heavy (z sd 1.48);
+        - p, A, B, v0, r, vmax are known in S4 (S5(A) tests p free);
+        - model error (Euler vs RK4) costs chi2 8-14 at the truth, comparable to the
+          noise budget near Hopf.
+      Margins are NOT uniformly more precise than the best raw combination: c3*c4 is as
+      precise or better at balanced and I-dominant (RICH, 8 s: c3*c4 3.0% vs m_F 2.8% / 5.2%).
+
+  (d) "Margins beat parameters."
+      SUPPORTED ONLY WHERE A LOOP SATURATES. At E-dominant (lamE = 3e-4), RICH: c1 31%,
+      c4 19% vs m_F 3.8%, m_M 4.0%. Excitatory-only (no EI1000): raw gains 3400-6300% vs
+      m_F 26%, m_M 22%. So margins remain identifiable but become imprecise without an input
+      that reaches the unsaturated (I) channel. H1 points are protocol-robust (no EI1000:
+      m_F 3.4% / 5.7%).
+
+  (e) "Candidate early-detection readout for AD hyperexcitability."
+      CONTRADICTED IN ITS NAIVE FORM. On the bounded-rate active branch (p = 150), raising
+      m 1.0 -> 1.87 drives lamE 0.44 -> 0 and RAISES m_M 0.094 -> 0.645: more excitation
+      makes the up-state locally more stable. The m_M minimum is on the I side (m ~ 0.9,
+      m_M 0.037). "Hyperexcitability" shows up as proximity of the low branch to its fold
+      (p = 105, m = 1.05: low-branch m_F = 0.31), i.e. as a state-switch risk, not as a
+      small up-state margin.
+
+  (f) "PD beta-band."
+      NOT SUPPORTED by a single node (Hopf frequencies 1.3-11.2 Hz). Belongs to the
+      network / cortico-subcortical extension.
+
+Bottom line
+  The evidence supports a narrower but sharper paper: margins are leadfield-invariant,
+  parametrisation-free invariants of the small-signal loop that stay identifiable where
+  bounded firing rates saturate a loop and hide the gains; their precision is a property of
+  the (system, input class) pair, not of the system alone; and an excitability readout needs
+  a second, input-space distance (to a fold / state switch) beside the local margin.
+
+==============================================================================================
+2. RANKED CANDIDATE REFRAMINGS (duplicates merged; at most 4 new/merged ideas, then status
+   of the other logged ideas)
+==============================================================================================
+
+R1. EXCITABILITY AS A DISTANCE-TO-SWITCH PROFILE, NOT ONE NUMBER   [merges G, B; new: the
+    three-direction view and the identifiability test of the fold distance]
+  Problem statement (one sentence):
+    Define cortical excitability as the distance to a state switch measured along three
+    physiologically meaningful directions - loop gain (local margin m_M / m_F of the
+    current state), tonic drive (input-space distance dp_fold to the nearest fold of the
+    current branch), and pulse amplitude (large-signal threshold u_th) - and ask which of
+    these are identifiable from TMS-EEG.
+  Evidence: S4 round-1 review (active branch: m_M rises 0.094 -> 0.645 as m 1 -> 1.87;
+    low branch at p = 105, m = 1.05 has m_F = 0.31 next to an unstable middle branch);
+    S2/S3: real pulses are 33-500x outside the certified small-signal region, so what TMS
+    probes clinically is closer to u_th.
+  New point from this synthesis (hypothesis, NOT checked): near a saddle-node the local
+    margin and the fold distance are linked by the normal form, dp_fold ~ m_F^2 / (2 q)
+    with q the fold curvature, which depends on the global sigmoid shape (c's, vmax, r),
+    not only on the slopes. So dp_fold is probably NOT a function of the small-signal
+    identifiable set eta = (kappa, a, b, lamE, lamI). Its identifiability must come from
+    large pulses (dose-response), and it may inherit the gain non-identifiability that
+    makes margins attractive. This is the key tension with R2/J and needs one CRB row
+    (SE of dp_fold) before the paper leans on it.
+  Physical-constraint fit: high - follows directly from bounded, positive firing rates;
+    dose-response is how TMS intensity is used (motor threshold, recruitment curves).
+  Brain-critical relevance: high - AD hyperexcitability is clinically visible as
+    subclinical epileptiform activity and network switches, i.e. all-or-none transitions;
+    also epilepsy-like excitability and TMS dose titration.
+  Control-theory novelty: high - an exact input-to-fold margin for Lur'e systems with
+    bounded monotone nonlinearities, plus the question whether it is an identifiable
+    invariant; circle/Popov theory is local and does not answer it.
+  Practical value: prevents S5 from labelling E-ward shifts as "more stable = healthier";
+    maps onto recruitment-curve protocols clinicians already run.
+  Cost: hours (equilibrium continuation exists; S7 dose-response is already planned).
+    The dp_fold CRB row: about 15 min.
+  Recommendation: CDC - adopt as definition + numerical section (report dp_fold per S5
+    shift as information; u_th as planned in S7), state the normal-form link as a remark
+    with the identifiability of dp_fold as an open question / numerical check.
+    Journal - full large-signal theory (separatrix distance, mixed-feedback excitability).
+
+R2. PROTOCOL-INDEXED, SATURATION-AWARE IDENTIFIABILITY   [merges J, K, L, O]
+  Problem statement:
+    For a Lur'e system with bounded monotone nonlinearities driven by positive,
+    single-channel, impulsive inputs, characterise which margins are precisely
+    identifiable under which input class U: saturation (slope -> 0) removes the upstream
+    gains, slope functionals (margins) keep a finite CRB, and their precision depends on
+    whether the forced trajectory crosses unsaturated slopes.
+  Evidence: E-dominant RICH c1 31% / c4 19% vs m_F 3.8% / m_M 4.0% (lamE 3e-4); without
+    EI1000 m_F 26%, m_M 22% vs gains 3400-6300%; balanced/I-dominant almost unchanged
+    without EI1000 (3.4% / 5.7%).
+  Physical-constraint fit: high - Dale's law (sign-definite E/I), excitatory-only and
+    safety-limited TMS, positive rates are all built into the input class.
+  Brain-critical relevance: high - tells which session design reads the hyperexcitable
+    (AD-relevant) regime: single pulse is not enough there; paired-pulse/SICI-type
+    sequences (both pulses excitatory, single channel) are the realisable candidate.
+  Control-theory novelty: high - persistence of excitation / optimal design under
+    sign-constrained impulsive inputs for saturating Lur'e systems; identifiable
+    invariants under a saturation-induced symmetry. Not covered by standard PE or
+    D-optimal design.
+  Practical value: the readout is reported as (invariant, input class, precision), which
+    a clinician can act on.
+  Cost: wording + the P7 row (minutes; reviewer already computed it); saturation lemma
+    with proof sketch ~0.5-1 day; a realisable paired-pulse CRB row ~15 min (new
+    suggestion, needs William's OK since it adds a protocol).
+  Recommendation: CDC - adopt as the main framing of the precision result (headline
+    "margins survive saturation; precision is indexed by the input class") with the
+    saturation lemma as a remark/proposition and the P7 row mandatory. Journal - PE
+    lemma for sign-constrained impulsive inputs and protocol design.
+
+R3. STATE- AND GAIN-INVARIANT READOUT UNDER REALISTIC MEASUREMENT   [merges A, H(min), I,
+    F; new: leadfield invariance via kappa]
+  Problem statement:
+    The margin is a function of the loop alone, so it is invariant to the unknown
+    leadfield/coil gain (kappa) and, to be tested, to the unknown background drive p; its
+    precision must be stated for a node at stationarity, under baseline-corrected
+    (coloured) noise, with calibrated (profile) intervals.
+  Evidence: theory.txt: kappa lumps readout gain, stimulus gain and A/a and does not enter
+    L; S4 stationarity (m_M 14% -> 26% at 8 s settle); sandwich SE 1.15x (max 1.37x);
+    Laplace z sd 1.48.
+  Physical-constraint fit: high - scalp EEG leadfield is never known exactly; brain state
+    (arousal) is nonstationary across sessions; noise is coloured.
+  Brain-critical relevance: medium-high - longitudinal staging needs a session-robust
+    readout; gain invariance removes head-model and coil-placement variation.
+  Control-theory novelty: medium - identifiable invariants under an unknown constant
+    input (operating point unknown) and an unknown output gain; the rest is careful
+    statistics.
+  Practical value: high for any real deployment.
+  Cost: already planned (S5(A) p-free CRB with H4; S5(F) profile intervals; round-2 P1,
+    P4). Leadfield invariance: one sentence plus a corollary.
+  Recommendation: CDC - adopt (state the kappa invariance explicitly in the lemma's
+    corollary; run planned S5(A)/(F) and P1/P4). Journal - fusion of resting spectrum and
+    evoked response (H), real EEG noise colour.
+
+R4. RESOLUTION IN DISEASE-STAGE UNITS WITH AN HONEST ERROR BUDGET   [merges M, N, D]
+  Problem statement:
+    Report the readout's resolution as the number of distinguishable E/I stages along the
+    disease path (Fisher-Rao length / 2 SE), with model error (not only EEG noise) in the
+    error budget near Hopf.
+  Evidence: absolute SE of m_M 0.023-0.064 (RICH) and 0.037-0.128 without EI1000, over a
+    range of ~0.04-0.65 (roughly 3-10 stages); relative SEs of 26-40% near Hopf mislead;
+    Euler-vs-RK4 mismatch chi2 8-14 at the truth.
+  Physical-constraint fit: medium - the brain is not a JR model; kernel uncertainty is real.
+  Brain-critical relevance: high - "stages per session" is the clinically legible unit
+    for staging and dose response.
+  Control-theory novelty: medium (stages) to high (worst-case margin bias over an IQC-type
+    kernel uncertainty set - journal).
+  Practical value: high.
+  Cost: ~15 min (reuses S5 Jacobians); bias bound: days.
+  Recommendation: CDC - adopt stages as presentation in S5 (H1 untouched) and one sentence
+    on model-error dominance. Journal - bias bound and model-light estimation of ||S||inf.
+
+Status of the other logged ideas (not re-argued)
+  C  hub vulnerability under non-diffusive coupling  -> S5b (CDC only if page budget allows,
+     see Q8); otherwise journal.
+  E  homeostasis as slow integral control of the margin -> journal / theory paper.
+  H  passive spectrum + evoked fusion                    -> journal.
+  PD beta                                                -> network/subcortical journal paper.
+
+==============================================================================================
+3. RECOMMENDED PROBLEM STATEMENTS
+==============================================================================================
+CDC version (LaTeX, single node, 6 pages)
+  Working title: "Identifiable stability margins of a saturating neural mass model under
+  excitatory impulsive probing."
+  Problem statement:
+    For a Jansen-Rit cortical node with bounded firing rates, probed by impulsive excitatory
+    input and observed through an EEG channel of unknown gain, (i) show that the fold and
+    modulus margins of the small-signal loop are generically identifiable invariants of the
+    evoked transfer, independent of the synaptic gain parametrisation and of the readout gain,
+    and certify them locally (slope-sector robustness) for the nonlinear model; (ii) show that
+    when a loop saturates the synaptic gains become non-identifiable while the margins keep a
+    finite Cramer-Rao bound, whose size depends on whether the input class reaches the
+    unsaturated channel; (iii) show that on a saturating node a local margin alone mislabels
+    hyperexcitability, and that it must be read together with the input-space distance to the
+    nearest fold.
+  Claims to drop or soften: "parameters are not identifiable, margins are" (replace by (ii));
+  "certified for the nonlinear model" (add "locally, small-signal"); PD beta (move to outlook);
+  relative precision near Hopf (use absolute SE / stages).
+  H1-H5 and all thresholds unchanged.
+
+Journal extension
+  Excitability of positive, delayed Lur'e networks with bounded rates under sign-constrained
+  impulsive inputs: (1) a distance-to-switch profile (local margin, fold distance in drive,
+  large-signal threshold) and which parts are identifiable; (2) persistence-of-excitation and
+  protocol design for positive single-channel impulsive inputs (paired pulse, trains,
+  intensity ladders); (3) network margin under non-diffusive positive coupling with delays
+  and hub dependence; (4) worst-case margin bias under PSP-kernel uncertainty and
+  model-light estimation; (5) fusion with the resting spectrum; (6) slow homeostatic
+  regulation of the margin as an early-warning signal; PD via cortico-subcortical loops.
+
+==============================================================================================
+4. OPEN QUESTIONS FOR WILLIAM
+==============================================================================================
+Still open from steps/S4/round2_decision.txt (answer before resuming S4 round 2):
+  Q1 EI1000 / P7: info-only mandatory row (recommended) vs redefining RICH as excitatory-only.
+  Q2 Primary likelihood for H2 (sandwich recommended) + finite-difference rule h = 1e-4, both
+     logged in DECISIONS.md before coverage is computed.
+  Q3 Ratify/reject run-time rulings: S2(b) signed reading (literal 92.4%); S2(c) 1e-3
+     threshold + metric fix; S3 two flagged states ruled not false certificates; S4 teacher
+     filter 1e-3 -> 1 mV.
+  Q4 Confirm the CDC paper claims a local (small-signal) certificate only.
+New from this synthesis:
+  Q5 Accept the narrowed headline (R2: "margins survive saturation; precision indexed by input
+     class") in place of "margins identifiable, parameters not"?
+  Q6 AD proxy: the E-dominant study point (m = 1.87, p = 105) is saturated and locally MORE
+     stable. Should S5 report the fold distance dp_fold for every shift (information only,
+     plan unchanged), and should a low-branch near-fold reference be added? Any addition must
+     be fixed in plan.txt before S5 runs.
+  Q7 Add an information-only CRB row for dp_fold (is the fold distance identifiable at all?)
+     to S5(A) or S7? About 15 min. Without it R1 rests on a model-based extrapolation.
+  Q8 Add a realisable paired-pulse (two excitatory single-channel pulses, SICI-like timing)
+     CRB row as the TMS-deliverable alternative to EI1000? About 15 min, information only.
+  Q9 Page budget: CDC allows ~6 pages. Keep S5b (network, H3/H5) in the CDC version, or move it
+     entirely to the journal and keep the CDC paper single-node (recommended if pages are tight)?
+  Q10 Literature claims flagged "[verify refs]" in problem_reflection.txt (AD hyperexcitability,
+     hub vulnerability, de Haan 2012) must be checked before they go into the draft.

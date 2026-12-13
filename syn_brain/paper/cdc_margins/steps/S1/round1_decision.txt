@@ -1,0 +1,41 @@
+S1 (THEORY), ROUND 1: DECISION (2026-11-26)
+Decision: ADVANCE to S2.
+
+WHY
+- All three fixed S1 pass criteria are met:
+  1. sympy confirms T(s) and D(s) from the 6-state linearisation. The decider re-ran
+     check_symbolic.py: 0 failed checks, exit code 0.
+  2. The identifiability lemma has a full proof with its genericity conditions stated
+     (a,b>0; a!=b, shown to be sharp; kappa!=0; lamE,lamI!=0), and each step is checked.
+  3. The reviewer re-derived L(s) independently with a Mason signal-flow graph
+     (steps/S1/review_scratch/indep_check.py) and reproduced every reported number.
+- The reviewer's seven issues are all minor. None blocks the S1 criteria.
+
+DECIDER SPOT-CHECK (NEW CAVEAT)
+- node.py lines 186-188: uE = k*u; uI = to_i*uE; uE += tonic. So the input enters outside
+  the tanh, as the worker said. But when to_i > 0, the pulse ALSO enters the I channel.
+  The EI1000 stimulus has to_i = 0.5, and EI1000 is part of the RICH protocol that S4
+  compares against SP1000. theory.txt covers only to_i = 0, which is the single input
+  T(s) = kappa N_a / (1-L).
+  - Identifiability: unaffected. An extra input channel can only add information, and
+    L(s), m_F, m_M and w* do not depend on the input.
+  - Later code: S2 and S4 must model the 1x2 transfer (E and I inputs) for RICH/EI1000.
+
+CARRIED FORWARD (the S2 worker must fold these in; they are small)
+ a. theory.txt addendum: a remark on to_i > 0 (second input column, the I-channel
+    transfer, and why identifiability still holds); the null-space vectors behind
+    Corollary 2; F3 reworded to "m_M = 0 on the boundary of the stable region"; the
+    no-aliasing clause in Remark 2.
+ b. S2(a): fix the sample/time convention explicitly (node.py sample j is the state at
+    the end of ms j). The teacher must be scipy solve_ivp at rtol 1e-8 on the continuous
+    RHS, not node.py. Report node.py's forward-Euler damping offset separately.
+ c. S2(b): stability means D is Hurwitz (from eigenvalues). Do not infer it from
+    m_M > 0 alone.
+ d. S4: report the SE of m_M with the same prominence as H1's m_F. H1 itself is
+    unchanged (fixed threshold). Expect lamE to be practically non-identifiable at the
+    E-dominant point; that is a scientific result, not a bug.
+ e. S3 option: a non-diagonal multiplier for psi_2 and psi_3 (q2 = q3 = dP).
+ f. Paper framing: lead with m_M; m_F matters only near the quiet/active jump.
+
+DECISIONS.md: an entry was appended (input-placement correction to control_formulation.txt
+section 1.1, the to_i caveat, and m_M as the primary margin).

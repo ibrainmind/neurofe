@@ -1,0 +1,179 @@
+S3 (NONLINEAR CERTIFICATE), ROUND 1: WORKER REPORT (2026-11-26)
+
+VERDICT (worker's own assessment): all three S3 pass criteria are met.
+  - The LMI solves at the balanced point.
+  - No certificate is falsified as the plan defines it ("diverges or oscillates"). One stricter
+    operational sub-test that I fixed before the run flagged 2 of 23,414 initial states. Both were
+    resolved by a 30 s follow-up (see criterion 2). The reviewer and decider should rule on this.
+  - Conservatism is reported.
+
+WHAT I DID
+1. Installed cvxpy 1.7.5 into .venv; it brought clarabel 0.11.1, scs 3.3.2 and osqp 1.1.3. The
+   solver is CLARABEL. Recorded in DECISIONS.md.
+2. code/certificate.py builds the Lur'e form of theory.txt 5.1 around any equilibrium:
+     dx' = A0 dx + Bp psi(Cq dx),  q1 = dv,  q2 = q3 = dP.
+   It provides three LMI variants:
+     circle    = circle criterion, diagonal multipliers
+     circle_x  = circle criterion plus a cross multiplier between psi_2 and psi_3. This is valid
+                 because q2 = q3 (S1 decision item e).
+     popov_x   = Popov criterion plus the cross multiplier
+   All three are written after the loop transformation about alpha (phi = psi - alpha q in
+   [0, (mu - alpha) q]).
+   - Numerics. The problems are solved in scaled coordinates: a balanced state, time scaled by 1/a,
+     and each psi channel scaled by 1/sigma_i plus a gain-balancing scale. They are compiled once
+     per plant as parametrised (DPP) cvxpy problems.
+   - Verification. After clipping the multipliers to their cones, every solution is re-assembled and
+     re-verified in numpy: max eig(M) < 0 and P > 0. In region mode, containment of the ellipsoid in
+     the box is enforced exactly by rescaling (P, T, H), which is allowed because M is homogeneous in
+     them. Only re-verified solutions count as certificates.
+   - rho_star(variant): bisection with tol 2e-3 and cap 0.999, on the symmetric relative sector
+     [(1-rho) sigma, (1+rho) sigma] (theory 5.4(a)).
+   - Linear comparators:
+       rho_lin = all constant gains in the same box give a Hurwitz matrix (7^3 grid including the
+                 vertices, then bisection).
+       rho_sg  = structured small gain on L(jw).
+       rho_mM  = sqrt(1 + m_M/(lamE + lamI)) - 1. This is the radius implied by the modulus margin
+                 alone, so it is a function of identifiable quantities only.
+   - region(variant): the box is |dv| <= Rv, |dP| <= RP. The sectors are the exact chord sectors of
+     psi_i on that box, widened by 1e-3 relative and computed on a 20001-point grid. I search the box
+     shape and scale. The LMI objective maximises the linearised 10 ms TMS pulse amplitude u_lin
+     whose post-pulse state lies in Omega = {V <= 1}. An exponential-rate term (10% of the linear
+     decay rate) gives a checkable decay bound.
+   - DEVIATION FROM theory 5.4(b), stated openly. 5.4(b) builds the region from the symmetric
+     relative sectors. At the E-dominant point that gives a near-zero region, because
+     sigma_E = 0.57 is saturated and the chord slope rises about 75x within 0.06 in dP. The
+     exact-chord box is valid for the same circle/Popov argument, since sector conditions are all it
+     needs. rho* itself follows 5.4(a) exactly.
+   - Falsification checks: falsify, sample_omega and other_equilibria_in_omega.
+3. experiments/s3_certificate.py runs these parts:
+     study     three study points in detail
+     grid      the explainer grid, 25 m x 38 p = 950 points, every eigen-stable equilibrium
+               (978 equilibria); 10 chunks, resumable, in results/s3_parts/
+     falsify   batched RK4 at 0.1 ms for 3 s, plus the node.py-style forward Euler as a side
+               diagnostic
+     followup  30 s re-simulation of any flagged initial state
+     summary
+     figures
+   The results _meta records sha256 hashes of certificate.py, margins.py and the script (S2 carry-over).
+   Runtime: grid about 8 min, falsify about 24 min, study about 5 min, followup 1.5 min, and
+   figures 12 min (slow laptop; most of it is the trajectory figure). The first runs were slowed by
+   BLAS thread oversubscription, so the script now forces one BLAS thread per process.
+
+FILES
+  code/certificate.py
+  experiments/s3_certificate.py
+  results/s3_study.json      three study points: rho*, comparators, regions, falsification, Euler,
+                             DOP853 cross-check, empirical basin, pulse ladder
+  results/s3_grid.json       all grid points with their certificates and falsification records
+  results/s3_parts/*.json    per-chunk raw outputs
+  results/s3_followup.json
+  results/s3_summary.json    pass assessment and conservatism statistics
+  results/s3_figures.json    captions
+  figures/s3_maps.png
+  figures/s3_conservatism.png
+  figures/s3_trajectories.png
+  figures/s3_captions.txt
+  DECISIONS.md               entry appended
+
+KEY NUMBERS
+Study points (active equilibrium; each is the only equilibrium at its (m, p)):
+
+  Sector margins (rho*_circle_x equals rho*_circle at all three points):
+                 m_M     rho*_circle  rho*_popov_x  rho_lin  rho_sg  rho_mM
+  balanced      0.094       0.041        0.059       0.069   0.035   0.011
+  E-dominant    0.589       0.476        0.751       0.752   0.443   0.185
+  I-dominant    0.500       0.207        0.297       0.443   0.148   0.089
+
+  Certified region (Popov). u_lin is the linearised pulse amplitude; u_nl is the nonlinear-pulse
+  amplitude certified by simulating the 10 ms pulse phase:
+                 |dv| (mV)   |dP|      u_lin   u_nl   V decay rate (1/s)
+  balanced         0.32     4.0e-3     1.95    1.95       0.44
+  E-dominant       6.57     6.6e-2     28.7    29.2       1.98
+  I-dominant       1.18     1.6e-2     7.6     7.5        1.28
+
+  Circle regions: |dv| = 0.31, 3.41, 0.61 mV.
+  - The prediction of theory 5.5 holds: rho* is ordered like m_M at the study points (but see W8).
+  - For comparison, SP1000 has amplitude 1000. V after the SP1000 pulse is 2.6e5 (balanced),
+    1.1e3 (E-dominant) and 1.5e4 (I-dominant), so the real pulse is 33x to 500x outside Omega in
+    scale.
+  - Simulated pulses of amplitude 1 to 4000 all return to x*.
+  - The empirical basin is at least 1000x the certified scale along all 8 tested directions at all
+    three points (a lower bound, capped at 1e3).
+Falsification at the study points (circle and Popov regions; 50 states each: 30 on the boundary,
+12 inside, 8 adversarial):
+  - 0 false (RK4, 3 s).
+  - DOP853 cross-check (rtol 1e-10, 14 states): 0 rises in V, 0 box exits.
+  - Forward Euler at 0.1 ms: 0 flags.
+  - Other equilibria inside Omega: 0.
+
+Grid (results/s3_summary.json):
+  - 950 points, 978 eigen-stable equilibria.
+  - rho* > 0 at 975. A Popov region is certified at 976. No certificate at 2 equilibria with
+    m_M <= 0.0014 (next to the Hopf set; the LMI is not feasible within solver precision).
+  - 23,414 falsification runs. Box exits 0, rises in V 0, V-bound violations 0, non-finite 0, other
+    equilibria inside Omega 0.
+  - Behavioural flags: 2 (see criterion 2).
+  - Popov rho* never exceeds rho_lin (n_rho_popov_gt_rho_lin = 0). This consistency check passes.
+  - Conservatism: Spearman(m_M, rho*_Popov) = 0.91. rho* is capped at 0.999 at 480 equilibria.
+    Over the rest, the median rho*_Popov/rho_lin is 0.98 (10-90%: 0.71-1.00) and the median
+    rho*_circle/rho_lin is 0.64. rho*_Popov >= rho_mM at 100% of equilibria, median ratio 4.1.
+    The cross multiplier gains at most 0.002 (one bisection step), i.e. nothing.
+  - Certified |dv| radius (Popov, all certified equilibria): min 0.0034, median 2.8, max 10.1 mV.
+    u_lin median 17.5, max 37.
+  - Euler (node.py scheme; side diagnostic, not the certified model): 144 flags (142 are rises in V)
+    at 7 equilibria. All 7 have m_M <= 0.017 and a linear decay rate <= 0.43 /s, consistent with the
+    Euler damping offset of about +0.2 /s (theory F6).
+
+PASS CRITERIA (my assessment)
+1. LMI solves at the balanced point: PASS.
+   - rho*_Popov = 0.059 (circle 0.041), verified.
+   - Certified region |dv| <= 0.32 mV, verified decay rate 0.44 /s.
+2. Zero false certificates over the grid: PASS under the plan's definition. The stricter operational
+   reading flags 2 states; the reviewer and decider should rule on which reading applies.
+   - Operational test, fixed before the run. A state is flagged if any of these holds: it leaves
+     the box; V rises; V(T) exceeds the certified bound; or the final scaled norm is not below the
+     initial one at T = 3 s.
+   - Result: 2 of 23,414 states are flagged, both by the last condition only. They belong to one
+     equilibrium: m = 0.9125, p = 97.5, eq_index 2, m_M = 0.011, linear decay 0.18 /s,
+     cond(P) = 5.6e8.
+   - V was monotone, and V(3 s)/V(0) was 0.25 and 0.18. The Euclidean norm grew transiently by up
+     to 2.7x, because the dynamics are non-normal near the Hopf set.
+   - A 30 s follow-up (results/s3_followup.json) classifies both as converged: V ratio about 1.5e-5,
+     norm ratio about 0.01, no box exit.
+   - So there is no divergence or oscillation (the plan's definition), and no violation of any claim
+     the certificate makes. The operational flag is "false" for these 2 states:
+     zero_false_certificates_operational_3s = false, zero_false_certificates_plan_definition = true.
+     Both readings are in s3_summary.json. No threshold was changed.
+3. Conservatism reported: PASS. See the numbers above, figures/s3_conservatism.png and
+   figures/s3_maps.png.
+
+KNOWN WEAKNESSES / ITEMS FOR REVIEW
+W1 The certificate is local and small. The certified regions are 0.003-10 mV in |dv|, and the
+   largest certified pulse is about 2-37 u, against 1000 for SP1000. The certificate covers
+   small-amplitude probing only. The paper must not suggest that it certifies the response to
+   real TMS pulses. This is consistent with the S2 top-2 risk.
+W2 The regions are very conservative. The empirical basin is at least 1000x the certified scale at
+   all three (monostable) study points. The reason is that the sector conditions hold only on the
+   box. A Zames-Falb/O'Shea multiplier or SOS would enlarge the regions; neither was attempted.
+W3 rho_lin is computed on a 7^3 gain grid with vertices, not proved. It could overestimate the true
+   radius slightly, which only makes rho*/rho_lin look more conservative, not less. The
+   rho* <= rho_lin check depends on it.
+W4 rho* is capped at 0.999 for 480 of 978 equilibria (low-gain, strongly damped states). The
+   ratio statistics exclude them.
+W5 The chord sectors are computed on a 20001-point grid with a 1e-3 safety widening. This is not
+   interval arithmetic: a sector that is too tight between grid points would be a rigorous-proof
+   gap, though not a numerical concern at this resolution. The falsification found no
+   inconsistency.
+W6 Falsification uses a fixed-step RK4 at 0.1 ms on 16-24 sampled states per equilibrium. The DOP853
+   cross-check was done only at the study points. V is sampled every 2 ms on the grid and every
+   1 ms at the study points.
+W7 The 2 uncertified equilibria (m_M <= 0.0014) lie right at the Hopf set. "No certificate" there is
+   correct behaviour, not a false certificate.
+W8 The circle_x rho* (0.0) was below circle (0.002) at one near-Hopf equilibrium. That is one
+   bisection step and solver precision, not a real effect.
+W9 Hashes. The grid and falsify chunks were produced before the followup part and the caption edits
+   were added to experiments/s3_certificate.py, so their _meta sha256 of the script differs from the
+   final file. The computational code paths used by those parts did not change. Caption text in
+   s3_figures.json / s3_captions.txt was revised after plotting (the figures are unchanged); this is
+   noted in s3_figures.json.
+W10 S2 figure-caption fixes (carried forward) were NOT done in this step. They are left for S4/S6.

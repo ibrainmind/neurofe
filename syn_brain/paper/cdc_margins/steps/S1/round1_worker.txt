@@ -1,0 +1,73 @@
+S1 (THEORY), ROUND 1, WORKER REPORT  (2026-11-26)
+
+WHAT I DID
+- Transcribed node.py's sub-step function literally into sympy (tanh bounds on all three
+  rate inputs; uE = k*u + p added after the E-channel tanh), linearised at a symbolic
+  equilibrium, and verified J, Bu, det(sI-J) = D(s), the numerator of T, and 1 - L = D/((s+a)^4(s+b)^2).
+- Proved global identifiability of eta = (kappa, a, b, lamE, lamI) from T(s) with explicit
+  genericity conditions, and checked every algebraic step symbolically.
+- Numerically cross-checked at the three study points against jr_parameters_explainer
+  (equilibria, regime_linear), using a finite-difference Jacobian of a node.py-literal RHS.
+- Wrote the margin definitions/facts and the Lur'e certificate formulation (LMI, rho*,
+  certified region, linear comparison, falsification test) for S3.
+
+FILES
+  theory/theory.txt          definitions, Lemma 1 + full proof, genericity, corollaries, certificate
+  theory/check_symbolic.py   sympy + numeric verification (41 checks; exit code 1 on any failure)
+  results/s1_check.json      per-study-point slopes, lambdas, margins, poles, singular values
+  Run: cd /Users/wenlinzhang/projects/neurofe && PYTHONPATH=. .venv/bin/python -m syn_brain.paper.cdc_margins.theory.check_symbolic  (~10 s)
+
+WHERE THE INPUT ENTERS / WHAT KAPPA IS
+- node.py: rE = U tanh(c2 S(c1 P)/U) + (k u + p): TMS input and tonic p are OUTSIDE the tanh.
+  Input column = (0,0,0,0,A a k,0) at every operating point (checks A2, C3). Same in
+  neurofe/models/jansen_rit.py and core/diffsim.py.
+- control_formulation.txt section 1.1 says the single-node input enters INSIDE beta: that is
+  wrong (both codes add it outside). Not edited (read-only rule); flagged here and in theory.txt.
+  (In the network code, coupling and process noise do enter inside the tanh.)
+- kappa = gamma k A / a, gamma = 5e-4 * ||lm||. kappa = 1.689e-4 per unit readout gain at nominal.
+
+KEY NUMBERS (continuous model, active branch)
+               lamE      lamI    m_F    m_M    f*(Hz)  lead eigenvalue
+  balanced     0.439     3.959   4.519  0.094  10.20   -2.25 +- j2pi*10.18
+  E-dominant   0.00025   1.460   2.459  0.589   9.24   -17.4 +- j2pi*8.44
+  I-dominant   0.882     1.817   1.935  0.500   6.82   -10.7 +- j2pi*6.57
+  Rank of theta_7 -> eta: 5 at all three points (smallest sv 0.26-0.45); null space dim 2.
+  charpoly(J) vs D: <= 1.5e-8 rel; C(jwI-J)^-1 B vs T(jw): <= 1.8e-7 rel.
+
+PASS CRITERIA (my assessment)
+1. sympy confirms T(s) and D(s) from the 6-state linearisation: PASS (A3-A7 symbolic, C4-C5
+   numeric at the study points).
+2. Identifiability proof complete with genericity conditions: PASS in my view. Conditions:
+   a,b > 0, a != b (sharp: at a = b only lamE - lamI is identifiable, check B6), kappa != 0,
+   lamE, lamI != 0 (coprimeness, automatic in the model since slopes > 0). Proof steps each
+   backed by checks B2-B5; round-trip recovery exact to 2e-11.
+3. Reviewer independently re-derives L(s): for the reviewer. Derivation is in theory.txt 2.4
+   (three lines); L = lamE N_a^2 - lamI N_a N_b with lamE = (A/a)^2 sP sE, lamI = (A/a)(B/b) sP sI.
+
+KNOWN WEAKNESSES / CAVEATS FOR LATER STEPS
+- m_F is large (>1.9) at all three active study points because lamI > lamE; the fold is far
+  on the active branch. m_M is the binding margin (balanced point m_M = 0.094 near Hopf).
+  The paper should lead with m_M; m_F matters only near the quiet/active jump. H1 in plan
+  (CRB(m_F) <= 10%) is a relative SE of a large number and may be easy; I flag it, I did not
+  change it.
+- E-dominant: lamE = 2.5e-4 -> near pole-zero cancellation at s = -a: lamE structurally but
+  not practically identifiable there (explains the single-node "E-dominant collapse");
+  margins should still be well determined (S4 to quantify).
+- m_M > 0 does not by itself imply stability (only on the stable component); S2(b) code must
+  also check D Hurwitz / winding, otherwise the "agreement with eigenvalue stability" test
+  could be misread.
+- Lemma is about the small-signal response. SP1000 pulses are strongly nonlinear at some
+  points; the claim "c's are not identifiable" must be phrased as "not from T; only weakly from
+  the nonlinear response". The margins' identifiability is unaffected.
+- Forward Euler at 0.1 ms makes the simulated node less damped than the continuous model by
+  ~w^2 dt/2 = 0.20 /s at the balanced point (lead Re -2.25 -> ~-2.05); margins here are for the
+  continuous model; S2(a) should show whether this matters near Hopf.
+- C4 initially compared eigenvalues directly and failed at the E-dominant point (1.2e-6 rel)
+  because of the near-quadruple root at -a (eigenvalues are ill-conditioned, error ~ FD
+  error^(1/4)); I changed that internal check to compare characteristic-polynomial
+  coefficients (5.9e-9) and kept the eigen distance as a reported number. This is my own
+  sanity tolerance, not a plan.txt threshold.
+- No DECISIONS.md entry appended (the input-placement correction is a factual note, left to the
+  decider whether to log it).
+- Certificate (section 5) is a formulation only; nothing solved yet (S3). Prediction recorded:
+  rho* ordered like m_M (smallest at the balanced point).

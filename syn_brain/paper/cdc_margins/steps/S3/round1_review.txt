@@ -1,0 +1,116 @@
+S3 (NONLINEAR CERTIFICATE), ROUND 1: INDEPENDENT REVIEW (2026-11-26)
+Reviewer scratch: steps/S3/review_scratch/ (rr_*.py, rr_*.json, rr_*.log, vdot_check.py)
+
+VERDICT: PASS on all three S3 criteria. Recommend ADVANCE with the minor fixes listed at the end
+(none of them blocks the step).
+
+----------------------------------------------------------------------------------------------
+WHAT I CHECKED (independently of the worker's code paths where possible)
+----------------------------------------------------------------------------------------------
+R1  Derivation of the LMI (code/certificate.py, _build_problem/_assemble).
+    - Loop transformation phi = psi - Ka q, phi in [0, Kd q]; S-procedure term 2 phi'T(Kd q - phi)
+      gives M12 = P Bp + Cq'Kd T', M22 = -(T + T'). Correct.
+    - Cross multiplier (T23, T32): phi_2 (Kd_3 q - phi_3) >= 0 is valid because q2 = q3 and both factors
+      have the sign of q. Correct.
+    - Popov term d/dt 2 sum eta_i int phi_i = 2 phi'H Cq (Aa x + Bp phi): M12 += Aa'Cq'H,
+      M22 += H Cq Bp + Bp'Cq'H. Correct. Scaling (state balance, time/a, channel c_i) and the mapping
+      eta_i = h_i c_i^2 with integrand phi/sigma are consistent (checked by hand).
+    - Region argument: Omega = {V <= 1} intersected with E = {x'Px <= 1}, E inside the box, V >= x'Px
+      on E, V strictly decreasing on E => invariant. Sampling (x'Px <= 1, then shrink to V <= 1)
+      respects this. Decay bound V <= kappa x'Px with int phi <= Kd q^2/2: correct.
+
+R2  Own LMI (rr_own_lmi.py): theory 5.3 un-transformed sector form, own scaling, own slopes, no cross
+    multiplier, tol 1e-3. rho* at the study points:
+                    own circle  worker circle   own Popov  worker Popov_x   rho_lin
+      balanced      0.0410      0.0410          0.0595     0.0585           0.0693
+      E-dominant    0.4761      0.4761          0.7522     0.7512           0.7522
+      I-dominant    0.2078      0.2068          0.2937     0.2966           0.4429
+    Agreement within one or two bisection steps. Criterion 1 (LMI solves at balanced) independently
+    confirmed.
+
+R3  Soundness of rho* (rr_rho_hurwitz.py): constant gains in [(1-rho*)sigma, (1+rho*)sigma]^3 are
+    admissible sector nonlinearities, so every such Jacobian must be Hurwitz. Own Jacobian
+    (explainer ei_params, own finite-difference slopes, max relative diff from stored sigma 1.6e-4),
+    11^3 grid + Nelder-Mead from the 3 worst points, all 978 stable grid equilibria + 3 study points,
+    circle and Popov: 1955 certificates, 0 non-Hurwitz, max spectral abscissa -1.0e-3.
+    Also Popov rho* <= rho_lin everywhere (recomputed from s3_grid.json).
+
+R4  Pointwise Lyapunov-derivative check (vdot_check.py, rr_vdot_grid.py): own V (trapezoid integral),
+    V' from the explainer's _rhs, 360 points per certificate (boundary, interior, near origin) plus
+    Nelder-Mead maximisation of V'/V on the boundary of Omega.
+    - Study points (circle and Popov, 6 certificates): V' < 0 everywhere, worst V'/V between -1.6 and
+      -7.2 /s against certified rates -0.43 to -3.5 /s; all samples inside the box.
+    - Grid: 100 Popov certificates (all 20 with m_M < 0.05 plus every 12th): 0 points with V' >= 0,
+      0 rate violations, 0 box exits. Tightest: m = 1.581, p = 52.5 (m_M 0.061), worst V'/V -0.362 vs
+      certified -0.358 (holds, about 1% slack).
+
+R5  Sector bounds (rr_sector.py): own psi, 400001-point grid over each stored box (|q| > 1e-4 R) plus
+    bounded scalar optimisation: 2928 sectors, 0 violations, minimum relative slack 0.99e-3 on both
+    sides (the 1e-3 widening). A first pass that kept q within 1e-6 R of 0 showed apparent violations;
+    they came from cancellation in my own f(z0+q) - f(z0), not from the stored bounds (the chord tends
+    to sigma, which the bound includes).
+
+R6  Independent simulations (rr_sim.py): explainer _rhs, solve_ivp DOP853 rtol 1e-9, own samples on the
+    boundary of Omega, horizon min(60, max(3, 12/lead_rate)) s. 48 equilibria (24 lowest m_M, including
+    the flagged m = 0.9125, p = 97.5 and the m_M = 0.0037 one; 24 random), 8 states each = 384 runs:
+    0 box exits, 0 increases in V, all converged (max V(T)/V(0) 9e-6), 0 solver failures.
+
+R7  Numbers: s3_summary.json and the worker's tables were recomputed from s3_grid.json / s3_study.json:
+    950 points, 978 stable equilibria, rho* > 0 at 975, region at 976, 480 capped, 23,414 runs
+    (23-24 per certificate), 2 behavioural flags, Euler 144 flags at 7 equilibria (m_M <= 0.017,
+    lead rate <= 0.43 /s), dv radius 0.0034-10.08 mV (median 2.82), u_lin median 17.5, max 37.4,
+    V after SP1000 = 2.58e5 / 1.10e3 / 1.50e4, empirical basin >= 1000x (it saturates at smax). All match.
+    Small slip: the worker table gives the balanced Popov decay rate as 0.44 /s; the JSON value
+    0.4347 rounds to 0.43 (the circle value is 0.45).
+
+R8  Figures (viewed): s3_maps.png, s3_conservatism.png, s3_trajectories.png are legible and consistent
+    with the JSON. Each has a one-sentence caption in s3_captions.txt / s3_figures.json.
+
+----------------------------------------------------------------------------------------------
+PASS CRITERIA
+----------------------------------------------------------------------------------------------
+1. LMI solves at the balanced point: PASS (R2, R4; circle 0.041, Popov 0.059, region verified).
+2. Zero false certificates over the grid: PASS.
+   - The plan defines a false certificate as "diverges or oscillates". No run diverges or oscillates:
+     0 box exits and 0 increases in V in 23,414 worker runs and 384 independent ones (R6). The
+     pointwise V' check (R4) and the Hurwitz check of rho* (R3) also find nothing.
+   - Ruling on the 2 operational flags (worker asked for one): they are NOT false certificates. The
+     extra "final norm < initial norm at 3 s" test was the worker's own stricter add-on, not the
+     plan's criterion. Both states have monotone V, the 30 s follow-up converges, and my
+     independent 60 s run at that equilibrium converges. The flags reflect transient non-normal growth
+     in Euclidean norm at a near-Hopf point (lead rate 0.18 /s). That the operational test was
+     fixed before the run and its failure is reported openly is to the worker's credit; the summary
+     keeps both readings and no threshold was changed.
+3. Conservatism reported: PASS (rho*/rho_lin, rho*/rho_mM, the Spearman correlation with m_M, and the
+   region against the empirical basin and the SP1000 excursion).
+
+----------------------------------------------------------------------------------------------
+ISSUES (none blocking)
+----------------------------------------------------------------------------------------------
+M1 (major for the paper, not for S3) Scope of the claims. rho* is a sector-robustness number: the real
+   psi does not lie globally in [(1-rho*)sigma, (1+rho*)sigma], so rho* alone does not certify the
+   nonlinear node. The nonlinear guarantee is the local region, which is tiny next to real pulses (SP1000
+   lands 33-500x outside Omega in scale), while the empirical basin is >= 1000x the certified scale.
+   S6 must state this; otherwise the claim "can be certified for the nonlinear model" goes beyond the
+   evidence. Plan.txt's core claim needs that qualifier.
+M2 Deviation from theory 5.4(b) (exact chord box instead of symmetric relative sectors). It is
+   justified and documented in the worker report, but theory/theory.txt section 5.4(b) should get a
+   short addendum in S6 so the draft matches the code.
+m1 Reproducibility hashes. The current experiments/s3_certificate.py (sha
+   b31a50166f61b1b1) matches none of the recorded hashes (grid/falsify/study: 45cdc28782c9471d;
+   summary/figures: 2a19f9bf6d4bdb24). certificate.py and margins.py match. Rerun `summary` and `figures`
+   (cheap) so at least the final JSONs carry the current hash, and record why the grid parts differ.
+m2 The figure legend and caption call rho_lin "exact"; it is gridded (7^3 grid plus bisection). Reword
+   to "constant-gain radius (gridded)". R3 found no inconsistency, but R3 tests rho*, not rho_lin.
+m3 Near-Hopf numerics: at m = 1.0, p = 270 (m_M 0.0037) rho* = 0 for all variants even though a
+   region certificate (with wider chord sectors, a harder problem) is feasible. So the rho = 0
+   feasibility test under-reports there (P >= I normalisation, delta 1e-6). This is conservative, not
+   unsound; mention it in the limitations.
+m4 Worker table typo: balanced Popov decay 0.44 -> 0.43 /s. The script docstring says "60 initial
+   states" at the study points; the actual number is 50.
+m5 Grid falsification covers only the Popov regions (the circle regions are falsified at the study
+   points only). That is acceptable because the Popov regions are the ones reported.
+m6 The S2 caption fixes carried forward are still open (worker W10); carry them to S6.
+
+Recommendation: ADVANCE. Fix m1, m2 and m4 when convenient (rerun summary + figures), and carry M1, M2,
+m3 and m6 into S6.

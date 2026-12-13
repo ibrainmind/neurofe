@@ -1,0 +1,18 @@
+{
+ "max_abs_diff_sim_vs_node_uV": 0.0,
+ "rms_vs_rk4_200_rk4_100_uV": 1.3135880199244803e-12,
+ "rms_vs_rk4_200_rk4_200_uV": 0.0,
+ "rms_vs_rk4_200_euler_10_uV": 0.028974931567064408,
+ "rms_vs_rk4_200_euler_100_uV": 0.0028187354996241226,
+ "rms_signal_uV": 8.176945572310865,
+ "meta": {
+  "date": "2026-11-26 17:18",
+  "sigma_uV": 0.42,
+  "hashes": {
+   "experiments/s4_precision.py": "e49e4c87f4b37376",
+   "code/sim.py": "49954ffd8650b868",
+   "code/margins.py": "c88b1b20f269c0ae"
+  },
+  "node_py": "c54f6f9c0c07dd59"
+ }
+}

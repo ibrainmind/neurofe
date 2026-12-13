@@ -1552,3 +1552,6 @@ The Fisher advantage does NOT transfer to backprop
   that arm should implement is now an open question for William, because
   neurofe's coupling does not match the equations in the papers it
   implements. Not started pending that ruling.
+  CONTROL TOOLS (2026-11-27): docs/control_tools_plan.txt. Use T1 (simcheck) after the
+  diffsim fix, T2 (screen) for N2.6b, T5 (titrate) instead of --amp-scale-by-k, and A/B
+  test T4 (init) against random restarts in N2.6c.

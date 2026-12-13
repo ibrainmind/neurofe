@@ -69,6 +69,12 @@ def main():
                           "a weaker effective drive -- see DECISIONS.md 2026-11-24 (per-teacher k "
                           "correlates with recovery failure, same mechanism as single-node's "
                           "per-teacher-p calibration)")
+    ap.add_argument("--amp-scale", type=float, default=None,
+                    help="explicit stimulus amplitude scale, e.g. the observable titration from "
+                         "run_control_tools.py titrate (replaces the true-k oracle --amp-scale-by-k)")
+    ap.add_argument("--init-json", default=None,
+                    help="start from entry --init-seed of a run_control_tools.py `init` JSON "
+                         "(screened, system-ID-centred starts) instead of a random start")
     ap.add_argument("--tag", default="")
     ap.add_argument("--threads", type=int, default=1)
     args = ap.parse_args()
@@ -82,6 +88,8 @@ def main():
            f"{'_stu' + student_coupling_mode if mismatched else ''}"
            f"{'_g' + f'{args.g_override:g}' if args.g_override is not None else ''}"
            f"{'_kscale' if args.amp_scale_by_k else ''}"
+           f"{'_ascale' + f'{args.amp_scale:.3g}' if args.amp_scale is not None else ''}"
+           f"{'_initjson' if args.init_json else ''}"
            f"{args.tag}_t{args.teacher_seed}")
     log = get_logger(f"recover_clean_{run}")
     out_dir = RESULTS_DIR / "recovery_clean"
@@ -101,6 +109,8 @@ def main():
     # baseline for an above-nominal one -- symmetric scaling under-drove (and hurt) those teachers,
     # see DECISIONS.md 2026-11-24 "Per-teacher amplitude calibration".
     amp_scale = max(1.0, ds.NOMINAL_EFF["k"] / truth["k"]) if args.amp_scale_by_k else 1.0
+    if args.amp_scale is not None:
+        amp_scale = args.amp_scale
     amps_eff = tuple(a * amp_scale for a in ALL_AMPS)
     log.info("amp_scale (nominal_k/teacher_k) = %.3f  -> effective amps %s",
              amp_scale, " ".join(f"{a:.0f}" for a in amps_eff))
@@ -116,7 +126,11 @@ def main():
     train = ds.Protocol(ki=full.ki[train_rows], amp=full.amp[train_rows])
     target = teach_full[train_rows].numpy()
 
-    if args.init_seed < 0:
+    if args.init_json is not None:
+        import json as _json
+        _st = _json.load(open(args.init_json))["starts"][max(args.init_seed, 0)]["z"]
+        z0 = np.array([float(_st.get(n, 0.0)) for n in NAMES])
+    elif args.init_seed < 0:
         z0 = np.zeros(len(NAMES))
     else:
         z0 = np.random.default_rng(args.init_seed).uniform(np.log(0.5), np.log(1.5), len(NAMES))

@@ -1,0 +1,147 @@
+S4 (PRECISION OF MARGINS VS PARAMETERS), ROUND 1: WORKER REPORT (2026-11-26)
+==========================================================================
+
+SUMMARY
+  H1 PASS: CRB(m_F) with RICH is 2.3% at the balanced point and 5.2% at the I-dominant point (threshold 10%).
+  H2 PASS: the 90% Laplace intervals cover the true m_F for 28 of 32 teachers (87.5%; band [80, 98]%).
+  Main caveats:
+  (1) The margins are not uniformly more precise than the best raw combination. With RICH, c3*c4 is about as
+      precise as m_F at the balanced point (2.4% vs 2.3%) and more precise at the I-dominant point (3.0% vs 5.2%).
+      The margins win clearly only at the E-dominant point and with single pulses.
+  (2) m_M is much less precise than m_F in relative terms. Its relative SE is 14% at the balanced point, but
+      only because m_M itself is small there (0.094); the absolute SE is 0.013.
+  (3) The Laplace z-scores have heavy tails: sd 1.48, robust sd 0.87, 4 of 32 outside +-1.645 and one at 5.7.
+      Coverage lands in the band, but the intervals are too narrow in the tails.
+
+WHAT I DID
+  Code (all new, inside paper/cdc_margins):
+    code/sim.py               - torch JR node with a configurable step and integrator (Euler = node.py scheme;
+                                RK4 for the teacher). Returns the settled state so the measured equilibrium is
+                                known. With hidden=10 / Euler it equals node.simulate_rows exactly
+                                (max diff 0.0 uV, results/s4_check.json).
+    experiments/s4_precision.py
+                              - parts: check, crb, teachers, pilot, fit G, polish G, summary, figures.
+    experiments/s4_outliers.py
+                              - diagnostic for the m_F misses: LM from the true parameters (noisy and clean
+                                targets).
+  (i) CRB: Fisher matrix of the 7 fitted log-parameters (a, b, c1..c4, k) from node.py's simulator (Euler 0.1 ms,
+      settle 1.5 s, baseline-corrected), central differences h = 1e-4, sigma = 0.42 uV, pinv with rcond 1e-15.
+      Delta method: d(m_F, m_M, lamE, lamI, f*)/d(log theta) by central differences of code/margins.py,
+      evaluated at the equilibrium the simulator actually settles in (nearest root to the settled v).
+      Three study points; protocols SP1000 and RICH, plus SP250 and DOSE for information.
+      RICH = SP250+SP1000+SP4000+PP100+TR10+EI1000, the explainer's definition. EI1000 routes 50% into the I channel
+      through node.py (S1 caveat on to_i is handled).
+      Cross-check: the c-combination CRBs reproduce the explainer's cached regime_crb.json to all printed digits
+      (for example balanced RICH c1*c2 5.095%, c3*c4 2.360%).
+  (ii) Posterior check:
+      - Teachers: log-uniform +-30% on all 7 fitted parameters (laplace_calibration.draw_candidate_teachers,
+        seed 4100).
+        Screened with laplace_calibration.screen_stability at p = 150, then required to have an eigen-stable
+        equilibrium (Nyquist Z = 0, m_F > 0) at p = 150. The first 32 survivors were kept (63 of 192 passed the
+        screen). True m_F spans 0.85-4.80 and m_M spans 0.04-0.80.
+      - Teacher data: RK4 at dt = 0.01 ms (10x finer step and a different integrator than the Euler 0.1 ms
+        student; CLAUDE.md asks for both). RICH at p = 150, plus iid N(0, 0.42 uV), baseline-corrected like the
+        data. The step check (s4_check.json): RK4 0.01 ms vs RK4 0.005 ms differs by 1e-12 uV rms; the Euler
+        student vs the reference differs by 0.029 uV rms (signal 8.2 uV rms).
+      - Fit: as in laplace_calibration.py. 15 nominal-centred restarts (+-50% log-uniform), 300 Adam iterations
+        (lr 0.04, cosine), loss normalised by power. Best restart by full re-evaluation.
+        Added step: a 12-iteration Levenberg-Marquardt polish to the actual MAP, because Adam's endpoint is not a
+        stationary point and Laplace assumes one. Adam-only results are kept alongside ("adam" in
+        s4_summary.json).
+      - Laplace: Gauss-Newton Fisher at the MAP (h = 1e-3, as in laplace_calibration.laplace_se), full
+        covariance. Delta-method 90% intervals (+-1.645 SE) for m_F, m_M, lamE, lamI, log(c1c2), log(c3c4).
+  Timing pilot (results/s4_pilot.json): 1 teacher, 6 Adam iterations, then polish. 6.2 s/iteration; Adam cost
+    is overhead-bound and nearly flat in batch size (15 vs 180 models: 7.1 vs 7.9 s/it). Predicted wall time
+    was ~46 min for 4 parallel groups of 8 teachers, so no reduction was needed. I chose N_TEACHERS = 32
+    (>= 12) from this timing only. With n = 12, even a perfectly calibrated method lands in the [80, 98]% band
+    only ~61% of the time (12/12 = 100% fails), so n = 12 is too coarse a test. With n = 32 that probability
+    is 93% (s4_summary.json H2.p_pass_if_calibrated).
+  Compute: Adam 38.4 min of compute per group (4 groups in parallel; median 7.4 s/it). Polish ~1.8 min per group.
+    Teachers 2.5 min, CRB ~3 min, diagnostics ~5 min. Total actual compute is ~55 min wall, within the 2 h cap.
+    Elapsed time was longer because the laptop entered system sleep several times during the run (pmset log;
+    4 iterations per group each "took" ~1000 s). I first suspected denormals; the guard
+    torch.set_flush_denormal(True) is harmless and stays in the script. The final chunks were run under
+    `caffeinate -i`. No result depends on this.
+
+FILES PRODUCED
+  code/sim.py, experiments/s4_precision.py, experiments/s4_outliers.py
+  results/s4_check.json, s4_crb.json, s4_teachers.json, s4_pilot.json, s4_posterior.json, s4_summary.json,
+    s4_outliers.json, s4_figures.json, s4_parts/ (teachers.npz, fit_*.pt checkpoints, post_*.json, pilot*)
+  figures/s4_crb.png, figures/s4_coverage.png, figures/s4_captions.txt (one-sentence captions)
+  reports/DECISIONS.md: one appended entry (S4 design choices + results)
+
+KEY NUMBERS
+  (i) Cramer-Rao relative SE (%), 7 fitted parameters free, sigma 0.42 uV:
+                         m_F    m_M    c1      c4      c1*c2   c3*c4
+    balanced   SP1000    6.6   65.6    18.7    14.0    13.8    10.9
+               RICH      2.3   14.0     2.1     3.6     5.1     2.4
+    E-dominant SP1000  100.1   89.3   15909   22356   10836   11953
+               RICH      3.8    4.0    30.8    19.4    18.2    11.7
+    I-dominant SP1000   21.9   34.6    38.8    47.0   111.7    35.8
+               RICH      5.2   12.7     6.6     7.1     9.6     3.0
+    Margin values: balanced m_F 4.52, m_M 0.094; E-dominant 2.46, 0.589; I-dominant 1.93, 0.500.
+    The absolute SE of m_M with RICH is 0.013 at the balanced point and 0.064 at the I-dominant point.
+    The SP250 and DOSE rows are in s4_crb.json.
+  (ii) Posterior, 32 teachers, MAP after LM polish:
+    m_F: coverage 28/32 = 87.5% (Clopper-Pearson 95% CI 71-96%); median relative SE 2.8%; median |error| 2.0%;
+         z mean -0.07, sd 1.48, robust sd (MAD) 0.87, median |z| 0.59 (0.67 expected).
+    m_M: 28/32 = 87.5%; median relative SE 7.0%; median |error| 4.5%; z sd 1.63.
+    log(c1c2) 27/32, log(c3c4) 24/32, lamI 27/32, lamE 25/32. lamE z-statistics are dominated by one teacher
+      (#28) with lamE ~0 and SE ~0 (a saturated sigmoid). lamE is not part of any criterion.
+    chi2/N at the MAP: median 0.987, max 1.062. No MAP landed on a different equilibrium branch.
+    Adam-only MAP (no polish): m_F coverage 27/32 = 84.4%.
+  Outlier diagnostic (s4_outliers.json), for the 4 missed teachers (#6, #15, #26, #27) plus 2 controls:
+    - LM started at the TRUE parameters converges to the same MAP (to 1e-4 in m_F) for #6, #15 and #27, with the
+      same chi2. For #26 it finds a slightly lower chi2 point (m_F 1.960 vs 1.915), still 2.5 SE from the
+      truth (2.034). So the misses are not optimiser failures.
+    - Discretisation bias alone (noise-free RK4 target, LM from the truth): m_F shifts by 0.04-0.26 SE. So the
+      misses are not dt bias.
+    - What remains is the noise realisation acting through a posterior that is not Gaussian. The
+      chi2(truth) - chi2(MAP) gap is 16 for #15 and 32 for #6, too large for a chi2_7. The linearised (Laplace)
+      SE is therefore too small in the tails.
+
+PASS CRITERIA (my assessment)
+  H1  CRB(m_F) <= 10% at balanced and I-dominant with RICH: PASS (2.30%, 5.18%).
+      As flagged in S1, H1 is lenient because m_F is large (1.9-4.5). The SE of m_M is reported alongside it
+      (14.0% and 12.7% relative; 0.013 and 0.064 absolute).
+  H2  90% coverage of m_F across teachers in [80%, 98%]: PASS (87.5%, 28/32).
+      The z-score sd is 1.48 and one teacher is at z = 5.7, so the intervals are not well calibrated in the
+      tails. H2 tests coverage at one level only and does not catch this. I am not changing the threshold;
+      I am flagging the issue for the paper.
+  Plan deliverables: experiments/s4_precision.py, results/s4_*.json and figures/s4_*.png all exist.
+
+KNOWN WEAKNESSES / NOTES FOR REVIEWER AND DECIDER
+  1. Paper framing. The data do not support "margins are identifiable, raw parameters are not" as a blanket
+     claim about practical precision. Under RICH, c3*c4 (and at the balanced point c1 alone) is as precise as
+     m_F or more precise. The margins' advantage is robustness: m_F stays at 3.8% where the c's are at 12-31%
+     (E-dominant, RICH), and the margins degrade far less than the c's with a single pulse (E-dominant
+     SP1000: 100% vs ~10^4 %). But a single pulse still gives a useless m_F at the E-dominant point (100%) and
+     a poor one at the I-dominant point (22%). Suggested wording: "the margins are precise whenever a rich
+     protocol is used, and degrade gracefully where the raw parameters become non-identifiable".
+  2. m_M precision is limited at the balanced (near-Hopf) point: 14% relative CRB, 7% median in the posterior
+     check. Any detection claim in S5 that uses m_M should use absolute differences.
+  3. The Laplace intervals have heavy tails (see the diagnostic above). Options for S5/S6: report coverage
+     together with the z-sd; use a profile-likelihood or MCMC interval for m_F on a few teachers; or inflate
+     the SE. I did not do any of these, because they go beyond the S4 deliverable.
+  4. Deviations from laplace_calibration.py, all chosen before results:
+     (a) RICH uses the 6-condition explainer definition, not the 4-condition one;
+     (b) an LM polish was added after the restarts (Adam-only numbers are also reported);
+     (c) the teacher uses RK4 at 0.01 ms rather than Euler at 0.01 ms, to meet CLAUDE.md's "different
+         integrator" rule.
+  5. Teacher filter change before any coverage result. The first draft also required the 1.5 s settle to be
+     within 1e-3 mV of the equilibrium. That silently dropped exactly the near-Hopf (small-m_M) teachers, a
+     selection bias, so I relaxed it to 1 mV. Stability (Z = 0, m_F > 0) is still required. Logged in
+     DECISIONS.md.
+  6. The CRB and posterior are both at p = 150 (posterior) or at the fixed study points (CRB), with p known and
+     A, B, v0, r, vmax fixed at nominal. With 12 free parameters the precision would be worse, but the plan
+     specifies 7.
+  7. The gradient of the student response does not flow through the settled baseline during Adam (node.py
+     detaches after settling). The FD Fisher and the LM polish do include the full dependence. Shared with
+     laplace_calibration.py.
+  8. Hashes: s4_crb.json carries an older script hash (crb code unchanged since; the later edits only touched
+     the teacher filter, a comment and a caption). s4_summary.json and s4_figures.json were restamped after the
+     last edit. The post_*.json files from the fit/polish runs carry the hash from before the comment-only edit.
+  9. Real-pulse nonlinearity (S2/S3 caveat) is fully inside this analysis: the Fisher matrix and the fits use the
+     nonlinear simulator with the real SP250..SP4000 pulses. The precision numbers are therefore not small-signal
+     claims, and the linear identifiability lemma is not what guarantees them. They are empirical/local (CRB)
+     statements about the nonlinear model.

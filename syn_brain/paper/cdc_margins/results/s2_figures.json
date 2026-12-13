@@ -1,0 +1,13 @@
+{
+ "captions": {
+  "s2_impulse.png": "The small-signal transfer function T(s) reproduces the response of an independent fine integrator to a small 10 ms pulse at all three study points (relative L2 error well below the 5% threshold), while neurofe's forward-Euler simulator differs by a few percent because of its known under-damping.",
+  "s2_margin_maps.png": "Fold and modulus margins of the active state over the (p, m) plane: m_M shrinks to zero exactly at the eigenvalue stability boundary (red), whereas m_F stays large on most of the active branch, so m_M is the informative margin there.",
+  "s2_boundaries.png": "Every fold and Hopf boundary of the explainer's stability map is located by bisection inside one grid cell, and the modulus margin of the state that loses stability goes to zero there (like the square root of the distance at folds, linearly at Hopf points).",
+  "s2_nyquist.png": "Nyquist curves of the return difference 1 - L(jw) at the three study points: the fold margin is the curve's value at w = 0 (blue square) and the modulus margin is its distance to the origin (red circle), which is smallest at the balanced point (alpha ringing)."
+ },
+ "_meta": {
+  "git": "402e6844d90e4ddefc97e22f1782e6b8224f9e5d",
+  "time": "2026-11-26 11:24:01",
+  "script": "/Users/wenlinzhang/projects/neurofe/syn_brain/paper/cdc_margins/experiments/s2_validate.py"
+ }
+}

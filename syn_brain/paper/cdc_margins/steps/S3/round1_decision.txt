@@ -1,0 +1,36 @@
+S3 (NONLINEAR CERTIFICATE), ROUND 1: DECISION (2026-11-26)
+==========================================================
+
+DECISION: ADVANCE
+
+RATIONALE
+- Criterion 1 (LMI solves at balanced point): PASS. rho*_Popov = 0.059, circle 0.041; independently
+  reproduced by the reviewer's own LMI within 1-2 bisection steps; balanced region verified pointwise.
+- Criterion 2 (zero false certificates, "diverges or oscillates", over the grid): PASS. 23,414 RK4 runs:
+  0 box exits, 0 V increases, 0 decay-bound violations, 0 non-finite. The 2 flags come only from the
+  worker's stricter, pre-registered 3 s norm test (transient non-normal growth with monotone V at one
+  near-Hopf equilibrium, m_M = 0.011); both converge at 30 s, and the reviewer's independent DOP853
+  runs (384, up to 60 s) converge too. Ruling: these are not false certificates under the plan's
+  definition. No threshold was changed; both readings stay recorded in results/s3_summary.json.
+- Criterion 3 (conservatism reported): PASS. Spearman(m_M, rho*_Popov) = 0.91; median
+  rho*_Popov/rho_lin = 0.98 (circle 0.64) over non-capped equilibria; rho*_Popov >= rho_mM everywhere.
+  Spot-checked in s3_summary.json.
+
+CARRIED FORWARD (non-blocking; do in S6 unless noted)
+C1 (major, paper scope) The nonlinear guarantee is LOCAL and SMALL-SIGNAL: certified pulse amplitude
+   ~2-37 vs 1000 for SP1000 (33-500x outside Omega); empirical basin >= 1000x certified scale. rho* is
+   robustness to slope (sector) uncertainty, not a certificate of the response to real TMS pulses.
+   The plan's "can be certified for the nonlinear model" must carry this qualifier. Consistent with the
+   S2 finding that real pulses are strongly nonlinear.
+C2 (major) Add an addendum to theory/theory.txt 5.4(b): region built from exact chord sectors on an
+   explicit box, not symmetric relative sectors (justified: circle/Popov need only sector conditions).
+C3 (minor) Rerun the cheap `summary` and `figures` parts so final JSONs carry the current script hash;
+   note why grid/falsify parts carry the older hash (computational paths unchanged).
+C4 (minor) Reword rho_lin "exact" -> "constant-gain radius (gridded)" in legend and caption
+   (s3_conservatism.png caption currently says "exact").
+C5 (minor) s3_summary.json key n_false_certificates = 2 counts operational flags; rename/annotate as
+   n_operational_flags so it is not read as 2 false certificates.
+C6 (minor) Limitations: near-Hopf rho* = 0 under-reporting (m=1, p=270), gridded chord sectors (no
+   interval arithmetic), grid falsification RK4-only / Popov regions only, 480 capped equilibria.
+C7 (minor) Typos: balanced Popov decay 0.43 /s (not 0.44); docstring "60" -> 50 study states.
+C8 S2 caption fixes still open; carry to S6.
