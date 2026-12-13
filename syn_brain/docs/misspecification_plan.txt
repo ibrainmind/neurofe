@@ -1,0 +1,106 @@
+MODEL MISSPECIFICATION: IF THE BRAIN IS NOT LAPLACIAN, WHAT DO WE ACTUALLY GET?
+=================================================================================
+
+Status : plan, 2026-12-12, written BEFORE the runs. Branch node1v2_study.
+Origin : William, after confirming with Zheng Wang that the Laplacian was chosen for MODEL
+         STABILITY. "The brain connections are not necessarily Laplacian and most likely not.
+         If the teacher is closest to brain physics while the student is Laplacian, what do we
+         actually obtain? How close is our study to reality, and if mismatched, what can we get
+         that is still useful?"
+
+
+1. WHY THE LAPLACIAN IS THE LEAST PHYSICAL OF OUR FOUR FORMS
+--------------------------------------------------------------
+
+Zheng's reason is sound and our own measurements support it: the zero-row-sum Laplacian is
+linearly stable by construction (one zero eigenvalue, the rest negative real), it adds no drive
+at rest, and it is the best conditioned of the four forms we have (2.4e3 vs 1.0e4 for momi) --
+which matters more than it sounds, because this project has found the SEARCH to be the binding
+constraint everywhere. Momi 2023 uses the same Laplacian preparation for exactly that reason.
+
+But stability is a numerical virtue, not a biological claim, and on physics the Laplacian is the
+weakest of the four:
+
+  (a) Neurons communicate by FIRING RATES, not membrane potentials. What a source region sends
+      is a bounded, non-negative spike rate S(E_k), not the raw potential E_k. The Laplacian
+      transmits E_k directly and is therefore unbounded -- which is also exactly why it diverges
+      above g ~ 1000-3000 while every sigmoid form stays finite at any g (measured 2026-12-11).
+  (b) Long-range cortico-cortical projections are overwhelmingly glutamatergic, i.e. EXCITATORY,
+      so the transmitted quantity should be non-negative. sum_k w_jk S(E_k) always is; the
+      Laplacian's term goes negative whenever a node sits above its neighbours' average.
+  (c) Each source fires according to ITS OWN potential, so the sigmoid belongs on each source
+      before summing: sum_k w_jk S(E_k). Momi's published S(sum_k w_jk E_k) puts it outside the
+      sum, which is bounded but mixes the sources before the nonlinearity -- less physical than
+      per-source, though more physical than no sigmoid at all.
+  (d) The -d_j E_j self term has NO biological counterpart. It is the row-sum subtraction that
+      makes the matrix a Laplacian -- a stabilisation device. And it is not a small detail: its
+      swing is 3x the neighbour sum's (measured 2026-12-11), so most of what makes g
+      identifiable under the Laplacian comes from this non-biological term.
+
+ORDERING BY PHYSICAL DEFENSIBILITY (our judgement, stated so it can be argued with):
+      non_diffusive(_centred)   >   momi   >   laplacian
+      per-source firing rate        rate, summed first      raw potential + artificial self term
+
+So the most informative misspecification test is TEACHER = non_diffusive_centred, STUDENT =
+laplacian: the most defensible physics we can simulate, fitted by what we actually use.
+
+
+2. THE QUESTION WE CAN ANSWER, AND THE ONE WE CANNOT
+------------------------------------------------------
+
+CANNOT: which form is the brain. Every teacher here is one of our own four forms, so this
+measures the cost of being wrong WITHIN a space of models we invented. Nothing here closes the
+gap to a real cortex; only real TMS-EEG can.
+
+CAN, and it is the useful one: HOW MUCH DOES THE ANSWER MOVE when the assumed form is wrong?
+If a quantity barely moves across every plausible form, it is robust to our ignorance and can be
+reported. If it moves a lot, it cannot -- whatever the true form turns out to be.
+
+
+3. THE REFRAME: UNBIASED IS THE WRONG BAR FOR A CLINICAL BIOMARKER
+--------------------------------------------------------------------
+
+Every gate in this project so far has asked for ACCURACY (median <=10%, worst <=25%). Under
+misspecification that is close to hopeless, and it is also stricter than clinical use requires.
+A biomarker does not need to be unbiased. It needs to TRACK the underlying quantity across
+subjects: if fitted `a` is 30% low for everyone but correlates 0.95 with the truth, it still
+separates patients from controls and still tracks change after treatment.
+
+So this study reports THREE things per parameter, and keeps them separate:
+
+  ACCURACY      median / worst |relative error|       -- can we state the value?
+  BIAS          median signed error                   -- is the error a shared offset?
+  TRACKING      Spearman(fitted, true) across subjects -- does it rank subjects correctly?
+
+TRACKING is the clinically load-bearing one and this project has never measured it.
+
+
+4. PHASES
+----------
+
+  M1  GLOBAL CROSSOVER. Teacher in {non_diffusive_centred, momi, laplacian}, student always
+      laplacian. N=10, 16 teachers, all 9 global parameters, each form at its own calibrated g*
+      (coupling_comparison_plan.txt: g is not the same quantity across forms). Report accuracy,
+      bias and tracking per parameter, plus held-out prediction.
+
+  M2  REGIONAL CROSSOVER. The same mismatch applied to the per-region study that succeeded
+      2026-12-12 (5 regions, 5 sites, per-region `a`). Teacher non_diffusive_centred, student
+      laplacian. Question: does LOCALISATION survive misspecification, even if the values are
+      biased? A regional read-out that ranks regions correctly is clinically useful even if
+      every value is off by a constant factor.
+
+5. THRESHOLDS -- FIXED NOW, BEFORE ANY RESULT
+----------------------------------------------
+
+  USABLE AS A BIOMARKER under misspecification iff Spearman(fitted, true) >= 0.7 across subjects
+      (M1) or across regions (M2). 0.7 is chosen as the conventional floor for "tracks well
+      enough to rank"; it is not derived from this data and will not be moved afterwards.
+  REPORTABLE AS A VALUE iff additionally median |error| <= 25%. Deliberately looser than the
+      10% used for matched fits, because under misspecification an unbiased value is not a
+      reasonable ask.
+  PREDICTION SURVIVES iff mismatched held-out <= 3x the matched cell (same as C3).
+
+  PRIMARY VERDICT: the number of parameters that are USABLE AS A BIOMARKER when the student is
+  Laplacian and the teacher is not. If that number is >= 1, the pipeline has clinical value even
+  under a wrong coupling. If it is 0, it does not, and the honest conclusion is that the
+  coupling form must be settled against real data before any parameter is reported.
