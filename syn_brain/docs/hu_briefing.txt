@@ -1,0 +1,110 @@
+BRIEFING FOR DR. XIAOPING HU (UCR) -- concrete results, 2026-12-12
+===================================================================
+
+He asked two questions. Both now have measured answers rather than opinions. Everything below
+is reproducible from this repo; the scripts are named at each point.
+
+
+Q1. HOW SHOULD THE COUPLING BE MODELLED?
+-----------------------------------------
+
+SHORT ANSWER: not the way we are currently modelling it. neurofe uses a Laplacian coupling,
+which is provably DIFFUSIVE, and real cortex does not behave diffusively on the one measure we
+could test directly.
+
+  The structure. neurofe's coupling is g*(sum_k w_jk E_k(t-tau) - d_j E_j(t)). Because the
+  Laplacian's row sums are zero, that is identically  sum_k w_jk (E_k - E_j): it transmits only
+  DIFFERENCES. Between perfectly synchronous regions it is 4.4e-16, i.e. exactly nothing.
+  Zheng Wang chose it for model stability, and that reason is sound -- it is linearly stable by
+  construction, adds no drive at rest, and is the best conditioned of the four forms we tested
+  (Fisher condition number 2.4e3 vs 1.0e4 for the sigmoid-wrapped form), which matters because
+  this project has found the SEARCH, not the information, to be the binding constraint.
+
+  The empirical test (scripts/ccep_state_dependence.py, on Momi's CCEP data). CCEP measures the
+  input-output relation between two sites, which IS the coupling term. The candidate forms make
+  divergent predictions about how the response at j depends on j's own pre-stimulus state:
+        diffusive (Laplacian)   response ~ (E_i - E_j)  -> NEGATIVE dependence
+        non-diffusive           response ~ S(E_i)       -> ~ZERO
+  Pooled over 89 responding contacts across 7 stimulation sites in sub-01, partial correlation
+  controlling for global trial gain:
+        pre-stimulus SD           +0.144   73% positive   p = 2.7e-07
+        pre-stimulus mean |amp|   +0.172   83% positive   p = 4.1e-12
+        pre-stimulus 8-30 Hz      +0.153   75% positive   p = 5.9e-08
+  POSITIVE on all three measures. The diffusive prediction is contradicted IN SIGN. What the
+  data show is a state-dependent GAIN at the receiving site -- a more active target responds
+  MORE -- which is the receiving node's own sigmoid, not a difference-transmitting coupling.
+
+  WHY IT MATTERS CLINICALLY. In synthetic crossover tests the diffusive assumption flips the
+  predicted sign of a resection: with a physically-motivated teacher, 8/9 virtual resections
+  DECREASE network activity, while the Laplacian student predicts 9/9 INCREASE it (sign
+  agreement 1/9). A diffusive coupling acts as a restoring force, so cutting a connection
+  removes damping and activity rises. Any Laplacian-based surgical prediction inherits this.
+
+  WHAT WE RECOMMEND. Keep the Laplacian as the working default for FITTING -- it wins every
+  identifiability test we ran -- but do not use it for intervention prediction until the sign
+  issue is settled against real pre/post-surgical outcomes. The two uses need different
+  justifications and should not share one model by default.
+
+
+Q2. HOW DIFFERENT ARE TMS AND sEEG?
+-------------------------------------
+
+Two separable differences. Measured, they are very unequal in size.
+
+  (a) STIMULATION FOCALITY -- smaller than expected, at model resolution.
+      At the full Schaefer-200 parcellation the median nearest-neighbour tract distance is
+      26 mm. Parcels driven above 1% of peak:
+            sigma =  1 mm (focal electrode)  -> 1 parcel
+            sigma = 10 mm (focused TMS coil) -> 2 parcels
+            sigma = 20 mm                    -> 13 parcels
+            sigma = 40 mm (broad coil)       -> 38 parcels
+      So a well-focused TMS coil and a bipolar electrode are nearly equivalent AT PARCEL
+      RESOLUTION. Focality only becomes the dominant difference for unfocused stimulation.
+
+  (b) RECORDING MODALITY -- this is the large one.
+      Same stimulation events, sub-01, single-trial identification of WHICH of 7 sites was
+      stimulated (chance 14.3%):
+            sEEG, 139 depth contacts   96.5%
+            scalp EEG, 185 channels    59.6%
+      Scalp is not blind -- it is 4x chance -- but it loses roughly 40 points of single-trial
+      discriminability relative to depth. Trial averaging will recover much of that; the number
+      above is deliberately the hardest case.
+
+  (c) THE DIFFERENCE THAT IS EASY TO OVERLOOK. In CCEP you KNOW the stimulation site exactly
+      (electrode coordinates). In TMS the site is inferred from coil position plus a field
+      model. Our localisation work found that identifiability follows the stimulus field almost
+      entirely and not the connectome (10/10 sites: peak sensitivity at the stimulated parcel;
+      Spearman(SC degree, off-site sensitivity) = -0.50, i.e. hub targeting does NOT help). So
+      uncertainty in WHERE you stimulated propagates directly into uncertainty in WHICH region
+      the parameters describe. That argues for individualised field modelling in any TMS study
+      intended to be regional.
+
+
+RELEVANCE TO PD EARLY DETECTION (stated cautiously -- we have no PD data)
+--------------------------------------------------------------------------
+
+  * What survives model error is RANKING, not values. Under a wrong coupling, accuracy and
+    prediction both collapse (held-out 23% -> 76%) while the ranking of subjects is almost
+    untouched: Spearman(fitted, true) = +0.96 for `a` and +0.87 for `k`. For a biomarker that
+    separates groups or tracks change, that is the property that matters, and it is robust.
+  * The robust parameters are the LOCAL ones -- `a` (excitatory time constant) and `k` (input
+    gain) -- because their information comes from the direct, driven response rather than from
+    the coupling term. Any network/coupling-derived index (g, c1-c4) was unreliable in every
+    test we ran.
+  * Regional read-out is possible but costs coil positions: ~1 resolvable region per
+    stimulation site (measured), so ~10 regions needs ~10 sites. Region size does not matter;
+    having a coil on it does.
+  * For a non-invasive PD screen the scalp penalty in (b) applies, which argues for trial
+    averaging and for targeting the few parameters that track robustly rather than a full
+    parameter vector.
+
+
+LIMITS WE WOULD STATE OUT LOUD
+--------------------------------
+  * The real-data result is ONE subject (sub-01). The other 35 subjects of the Milan CCEP set
+    are behind an access-restricted Drive folder; we have requested nothing yet. This must be
+    replicated before it is load-bearing.
+  * "State" is a pre-stimulus proxy, not the model's E_j.
+  * CCEP is direct electrical stimulation, not TMS.
+  * The resection sign-flip is so far synthetic. The real test is pre/post-surgical outcomes,
+    which this cohort could in principle supply.
