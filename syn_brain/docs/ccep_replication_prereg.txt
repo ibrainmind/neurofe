@@ -1,0 +1,108 @@
+PRE-REGISTRATION: replicating the CCEP coupling test on 36 subjects
+=====================================================================
+
+Written 2026-12-13, BEFORE the OSF download completed and before any subject
+beyond sub-01 was examined. The point of writing it now is that sub-01 has
+already shown us the answer we would like to get, which is exactly the situation
+in which analysis choices drift.
+
+Data: OSF project WSGZP (doi 10.17605/OSF.IO/WSGZP), the open release behind
+Momi et al. 2025. 323 intracerebral electrical stimulation sessions, 36 subjects,
+simultaneous sEEG and 185-channel scalp hd-EEG, BIDS format, with stimulating
+contact locations and per-subject MRI.
+
+
+1. THE HYPOTHESIS AND WHAT WOULD FALSIFY IT
+---------------------------------------------
+
+neurofe's Laplacian coupling is identically sum_k w_jk (E_k - E_j): it transmits
+DIFFERENCES only. If cortex behaves that way, then the evoked response at a
+recording site j should be SMALLER when j is already active before the pulse,
+because the difference driving it is smaller.
+
+  diffusive (Laplacian)   -> partial rho NEGATIVE
+  non-diffusive           -> partial rho ~ZERO
+  observed in sub-01      -> POSITIVE (+0.14 to +0.17 across three state measures)
+
+PRIMARY OUTCOME: the median across subjects of each subject's median partial
+Spearman correlation between a contact's pre-stimulus state and its evoked
+response amplitude.
+
+DECISION RULE, fixed now:
+  significantly POSITIVE across subjects -> the diffusive prediction is
+      contradicted, and sub-01 replicates.
+  significantly NEGATIVE -> the diffusive prediction is supported and the sub-01
+      result was an artifact of that subject. We would retract the claim.
+  not significant -> inconclusive; report as such and do not spin it either way.
+Significance by Wilcoxon signed-rank on the per-subject values, two-sided,
+alpha 0.05.
+
+SECONDARY: fraction of subjects whose median is positive; the same analysis for
+each of the three state measures separately; and the distribution across
+subjects, which sub-01 could not provide at all.
+
+
+2. THE UNIT OF ANALYSIS -- the thing sub-01 could not get right
+-----------------------------------------------------------------
+
+In sub-01 we pooled 89 contacts across 7 stimulation sites and ran one test.
+That was the only option with one subject, but contacts within a subject are not
+independent: they share an anatomy, an implantation, a pathology and a
+medication state. Pooling them overstates the evidence.
+
+THE CORRECTED DESIGN: aggregate WITHIN subject first (median over that subject's
+contacts and sessions), then test ACROSS subjects with n = number of subjects.
+One number per subject. This is the whole reason 36 subjects is worth more than
+36x the data from one.
+
+We will report the naive pooled statistic too, clearly labelled as
+pseudo-replicated, only so the two can be compared.
+
+
+3. PROCESSING, FIXED IN ADVANCE
+---------------------------------
+
+Identical to scripts/ccep_state_dependence.py, which was written against sub-01:
+
+  stimulated contact  the contact with the largest mean |amplitude| in 3-20 ms.
+                      (In sub-01 this was unambiguous: ~1900-2100 uV against a
+                      ~33 uV median, a factor of ~58.)
+  responders          contacts whose median response exceeds 3x the median across
+                      contacts, excluding the stimulated one.
+  response            mean |amplitude| over 20-250 ms, baselined on -50..0 ms.
+  state               (a) s.d., (b) mean |amplitude|, (c) 8-30 Hz band power,
+                      each computed on -300..-200 ms.
+  partial correlation Spearman of state vs response, partialled against the
+                      median pre-stimulus state of all OTHER contacts, to remove
+                      global trial-level gain.
+
+The predictor window (-300..-200) is deliberately disjoint from the baseline
+window (-50..0) so that their noise is independent and regression to the mean
+cannot manufacture the effect.
+
+NOTHING IN THIS PIPELINE MAY BE CHANGED after seeing the 36-subject result. If
+the BIDS release turns out to be unepoched, epoching will follow the dataset's
+own event markers with the same windows; that is the only adaptation permitted,
+and it will be recorded.
+
+
+4. WHAT A POSITIVE RESULT WOULD AND WOULD NOT MEAN
+----------------------------------------------------
+
+WOULD: that in this cohort, the response at a site grows with that site's own
+pre-stimulus activity -- the opposite of what a difference-transmitting coupling
+requires. That is evidence against using a Laplacian coupling to model the
+cortico-cortical term, and it bears on any downstream use of such a model,
+particularly intervention prediction.
+
+WOULD NOT: establish what the coupling IS. A positive dependence is consistent
+with a state-dependent gain at the receiving site -- the receiving region's own
+input/output nonlinearity -- but this test cannot distinguish among the
+non-diffusive alternatives. Nor would it say anything about TMS: this is focal
+electrical stimulation.
+
+A REMAINING CONFOUND WE CANNOT REMOVE: every subject is an epilepsy patient and
+electrodes are placed where seizures are suspected, so the sampled tissue is
+selected for being abnormal. With 36 subjects we can at least ASK whether the
+effect varies with how epileptogenic the tissue is, if the release labels it. We
+will look, and we will report it either way.
