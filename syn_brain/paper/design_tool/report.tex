@@ -1,0 +1,197 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}\usepackage{booktabs}\usepackage{amsmath,amssymb}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\definecolor{warnbg}{HTML}{FCF0E8}
+\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+\newenvironment{warnbox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{warnbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}\textbf{What will your stimulation protocol actually measure?}\\[3pt]
+\large A design tool for brain stimulation studies --- problem formulation}
+\author{syn\_brain study}\date{14 December 2026}
+\begin{document}\maketitle\vspace{-0.8cm}
+
+\begin{keybox}
+\textbf{The proposal.} Before a stimulation study is run, compute --- from the model, the
+proposed montage, and a declared set of plausible model errors --- which quantities that study
+will be able to report, and at what precision. The tool answers one question:
+\emph{``if I stimulate here, at these currents, what can I measure, and what will I only think
+I measured?''} Its distinguishing feature is that it reports \textbf{attainability} alongside
+information: not merely what the data contains, but what a fit starting from a realistic point
+will actually recover. That column exists because our own work repeatedly found the two differ
+by more than an order of magnitude, and no existing design tool reports it.
+\end{keybox}
+
+\section{The problem, as labs actually encounter it}
+
+A lab planning a stimulation study chooses sites and intensities on anatomical or clinical
+grounds, collects data, fits a model, and reports parameters. The choice of protocol is made
+before anyone knows what it will support, and the discovery that a parameter was never
+identifiable arrives after the cohort has been recruited.
+
+That ordering is backwards and it is expensive. Three concrete failures, each measured in this
+project rather than supposed:
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{A parameter can be structurally unmeasurable, and no amount of data helps.} The
+input gain at an unstimulated site has an identically zero Jacobian column: the stimulus mask is
+zero there, so the parameter cannot influence the recording. No estimator, prior, regulariser or
+sample size changes this. It is a property of the \emph{design}, invisible without computing it,
+and fatal.
+\item \textbf{Protocol intuitions from network thinking are wrong here.} Across ten stimulation
+sites, peak sensitivity to a regional parameter was at the stimulated parcel in ten of ten, and
+better-connected sites were \emph{worse} off-target, not better (Spearman $-0.50$ between
+structural degree and off-site sensitivity). Targeting hubs to ``reach more of the network''
+degrades regional identifiability. The exchange rate we measured is roughly
+\textbf{one resolvable region per stimulation site}, and region \emph{size} does not matter ---
+having a coil on it does.
+\item \textbf{A good bound is not an achievable accuracy.} A coupling gain with a Cram\'er--Rao
+bound of $0.75\%$ was recovered with $42\%$ median error --- noise-free, no model mismatch,
+nine parameters. Neither more iterations nor a second-order optimiser closed the gap. On real
+intracranial data the same pattern appeared: at nominal parameters the model was
+\emph{anti-correlated} with the recording ($-0.27$), yet a grid search found settings reaching
+$+0.81$, and per-site data-driven initialisation reached a median shape match of $0.87$. The
+model was always expressive enough; the optimiser never travelled far enough.
+\end{enumerate}
+
+\noindent Point 3 is why this tool cannot be a Cram\'er--Rao calculator, and it is the part we
+are positioned to get right precisely because we are the ones who measured the gap.
+
+\section{What the tool computes}
+
+Let $\theta$ be model parameters, $\xi$ a candidate design (sites, currents, repetitions,
+montage), $\varphi(\theta)$ the quantity the study intends to report, and $\mathcal{M}$ a
+declared set of plausible model variants. For each candidate $\varphi$ the tool returns:
+
+\begin{center}\small
+\begin{tabular}{llp{7.0cm}}
+\toprule
+column & symbol & what it answers\\
+\midrule
+\textbf{information} & $\nabla\varphi^\top F(\theta,\xi)^{-1}\nabla\varphi$ &
+  Is it in the data at all, and how precisely? Detects the structurally-unmeasurable case
+  (zero gradient $\Rightarrow\infty$, never ``perfectly determined'').\\[3pt]
+\textbf{attainability} & $\rho(\hat\varphi,\varphi)$ from simulated fits &
+  Will a fit launched from a realistic starting point actually recover it? \emph{The column no
+  existing tool reports.}\\[3pt]
+\textbf{robustness} & $\min_{m,m'\in\mathcal M}\rho(\hat\varphi_{m\to m'},\varphi)$ &
+  Does it survive the model being wrong, across a stated set of alternatives?\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent and a verdict: \emph{reportable as a value} / \emph{as a rank} / \emph{not
+reportable}. Then it inverts the question --- given a target $\varphi$, search designs:
+\[
+  \xi^\star=\arg\min_{\xi\in\Xi}\ \nabla\varphi^\top F(\theta,\xi)^{-1}\nabla\varphi
+  \quad\text{subject to attainability and robustness thresholds.}
+\]
+This is classical c-optimal design with two constraints that classical treatments omit, and
+those constraints are the whole point: an optimum that the optimiser cannot reach, or that
+evaporates when the coupling form changes, is not an optimum.
+
+\paragraph{A structural shortcut makes the search affordable.} A regional parameter shared by a
+group of nodes has a Jacobian column equal to the \emph{sum} of its members' columns. One
+per-node Jacobian per montage therefore scores every candidate parcellation and every candidate
+index for free. Measured cost: the per-node Jacobian dominates, and batching the grid turned a
+28-minute initialisation sweep into 23 seconds because the integration loop is dispatch-bound.
+
+\section{The use case to lead with: treatment comparison}
+
+\begin{keybox}
+Our most durable result is that under model misspecification \textbf{rank ordering survives
+while absolute values do not} --- $\rho=0.96$ for a local parameter where held-out prediction
+collapsed from $23\%$ to $76\%$ error. Treatment comparison is a change-detection problem, and
+change detection is a ranking claim. It therefore asks strictly less of the model than absolute
+measurement, and survives correspondingly more of the model being wrong.
+\end{keybox}
+
+\noindent So the headline question is not ``what is this patient's excitability?'' but
+\textbf{``which protocol lets me detect a change of size $\delta$ in quantity $\varphi$, given
+that my model is wrong in ways I can enumerate but not eliminate?''} That is answerable with
+what we have, and it is honest. Absolute system identification is the harder, more fragile use
+and should be the second product, not the first.
+
+\section{What exists, and what does not}
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+component & status & where\\
+\midrule
+Fisher / CRB with a zero-gradient guard & working & \code{scripts/node1v2\_study.py}\\
+per-node and per-region bounds & working & \code{scripts/pernode\_crb.py}\\
+montage scoring, partition search & working & \code{scripts/montage.py}\\
+effective radius of a site & working & \code{scripts/effective\_radius.py}\\
+misspecification crossover (robustness) & working & \code{scripts/coupling\_crossover.py}\\
+design$\rightarrow$fit confirmation & \textbf{one data point} & \code{scripts/per\_region\_fit.py}\\
+attainability estimator & \textbf{not built} & ---\\
+design robustness under misspecification & \textbf{not built} & ---\\
+output in coil positions and currents & \textbf{not built} & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{What would have to be true for this to be worth building}
+
+\begin{warnbox}
+These are the things that would kill the idea, stated so they can be tested rather than
+discovered late.
+\end{warnbox}
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{The tool must be able to predict a design will FAIL, and be right.} We have one
+confirmation that a predicted-good design works (five regions, five sites, every region
+recovered to $0.1\%$). A tool validated only on designs that succeed has not been tested. The
+first experiment is therefore adversarial: construct designs the tool predicts are inadequate
+and confirm that fitting them fails, in the way predicted.
+\item \textbf{Attainability must be predictable, not merely observable after the fact.} We can
+measure the information--attainment gap retrospectively. If it cannot be \emph{forecast} from
+the model and design, the second column is unfillable and the tool is a conventional CRB
+calculator with extra steps.
+\item \textbf{Design recommendations must survive misspecification.} If the optimal montage
+under one coupling form is not even good under another, the tool inherits the problem it was
+built to manage. Testable directly with the crossover machinery.
+\item \textbf{The advice must be actionable and non-obvious.} If a convenience montage matches
+the computed optimum for the target quantity, the machinery is not earning its complexity. Our
+measured results suggest it will not --- hub targeting being actively harmful is the clearest
+example --- but this should be quantified, not assumed.
+\end{enumerate}
+
+\section{Proposed first phase}
+
+Three experiments, each a few days, each capable of killing the idea:
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{Adversarial design validation.} Generate a spread of montages, rank them by
+predicted identifiability for a fixed target, then fit the worst, the median and the best. The
+tool passes only if the realised recovery ordering matches the predicted ordering --- including
+the failures.
+\item \textbf{Attainability forecasting.} For each design, predict whether a fit from a
+realistic start will reach the bound, using conditioning, landscape roughness along the target
+direction, and distance from a data-driven initialisation. Compare against actual fits. This is
+the novel component and the one most likely to fail.
+\item \textbf{Design robustness.} Compute $\xi^\star$ under each coupling form in turn, and
+cross-evaluate. Report how much is lost by designing under the wrong one --- the design analogue
+of the parameter crossover we have already run.
+\end{enumerate}
+
+\noindent If (1) and (3) pass and (2) is even partially forecastable, the tool is worth
+building. If (2) fails entirely, the honest product is smaller but still real: a calculator that
+tells a lab what is \emph{structurally unmeasurable} under a proposed protocol, which --- on the
+evidence of the zero-gradient result alone --- would already prevent studies that cannot work.
+
+\section*{What this is not}
+\small It is not a claim that the underlying model is correct; the tool's output is explicitly
+conditional on a declared model set, and its robustness column exists to quantify that
+dependence. It is not clinical validation of any biomarker --- reportable and clinically useful
+are different properties, and an index can be perfectly reportable and medically worthless. And
+it does not solve the search problem, which remains this project's central open issue; it
+measures the consequences of that problem and routes around them.
+\end{document}
