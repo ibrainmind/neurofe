@@ -74,13 +74,58 @@ def session_rhos(ep, measure):
     return out, ep.ch_names[stim], len(responders)
 
 
+class NpyEpochs:
+    """Minimal Epochs shim for the OSF release, which ships .npy + .tsv rather than .fif.
+
+    RECORDED ADAPTATION (pre-registration section 3 permits a loader change only). The release
+    stores (trials, channels, samples) in .npy, channel metadata in _channels.tsv (including a
+    good/bad `status` column), and per-trial info in _epochs.tsv (including `zero_time`, the
+    offset of t=0 within the epoch). Times are reconstructed as arange(n)/sfreq - zero_time.
+    Nothing about the analysis windows or statistics changes.
+
+    The release also baseline-corrects over [-0.3, 0] (stated in the .json sidecar). That window
+    contains our predictor window, so it is worth being explicit: subtracting a constant leaves
+    the standard-deviation predictor exactly invariant, and the response is re-baselined on
+    [-0.05, 0] here, so the dataset's correction cancels there too. The mean-|amplitude| and
+    band-power predictors are not strictly invariant, which is one reason all three are reported.
+    """
+
+    def __init__(self, npy, drop_bad=True):
+        import pandas as pd
+        base = str(npy)[: -len("_epochs.npy")]
+        self._d = np.load(npy)
+        ch = pd.read_csv(base + "_channels.tsv", sep="\t")
+        ev = pd.read_csv(base + "_epochs.tsv", sep="\t")
+        sf = float(ch["sampling_frequency"].iloc[0])
+        zero = float(ev["zero_time"].iloc[0])
+        keep = np.ones(len(ch), bool)
+        if drop_bad:
+            keep = (ch["status"].astype(str).str.lower() == "good").to_numpy()
+        self._d = self._d[:, keep, :]
+        self.ch_names = list(ch["name"][keep])
+        self.times = np.arange(self._d.shape[2]) / sf - zero
+        self.info = {"sfreq": sf}
+        self.trial_type = str(ev["trial_type"].iloc[0]) if "trial_type" in ev else ""
+        self.n_bad = int((~keep).sum())
+
+    def get_data(self):
+        return self._d
+
+    def __len__(self):
+        return self._d.shape[0]
+
+
 def find_sessions(root):
     """All intracranial recordings, grouped by subject. Tolerant of layout."""
-    pats = ["**/*ieeg*.fif", "**/*ieeg*.edf", "**/*ieeg*.vhdr", "**/*ieeg*.set",
-            "**/ieeg/*.fif", "**/ieeg/*.edf"]
+    # INTRACRANIAL ONLY. The release ships 323 ieeg and 323 scalp-eeg sessions side by side
+    # under derivatives/epochs/sub-XX/{ieeg,eeg}/. A pattern that matches both silently doubles
+    # the session count and mixes modalities -- the stimulated-contact rule (argmax of the early
+    # response) is meaningless on scalp, and the responder threshold behaves differently there.
+    pats = ["**/ieeg/*_epochs.npy", "**/*ieeg*.fif", "**/*ieeg*.edf", "**/*ieeg*.vhdr"]
     files = set()
     for p in pats:
         files.update(glob.glob(os.path.join(root, p), recursive=True))
+    files = {f for f in files if os.sep + "eeg" + os.sep not in f.replace("ieeg", "XXXX")}
     bysub = {}
     for f in sorted(files):
         m = re.search(r"(sub-[A-Za-z0-9]+)", f)
@@ -95,6 +140,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--keep-bad", action="store_true",
+                    help="keep channels the release flags as bad (sensitivity check)")
     args = ap.parse_args()
 
     bysub = find_sessions(args.root)
@@ -108,10 +155,9 @@ def main():
         ok = 0
         for f in files:
             try:
-                ep = (mne.read_epochs(f, verbose=False, preload=True)
-                      if f.endswith(".fif") and "epo" in os.path.basename(f) or f.endswith(".fif")
-                      else None)
-                if ep is None or len(ep) < 10:
+                ep = (NpyEpochs(f, drop_bad=not args.keep_bad) if f.endswith(".npy")
+                      else mne.read_epochs(f, verbose=False, preload=True))
+                if ep is None or len(ep) < 10 or len(ep.ch_names) < 5:
                     continue
             except Exception:
                 continue

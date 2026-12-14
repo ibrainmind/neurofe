@@ -2023,3 +2023,66 @@ run was stopped (no results). Exception to the results/ ignore rule: the 29 MB p
 file results/subcortex/real/abide_schaefer200.npz is force-added to git, because regenerating
 it means re-downloading 15 GB. E7 results (102 controls) and next steps are in
 docs/subcortex_status.txt. E1/E3 to be run on a server.
+
+### 2026-12-13 -- REPLICATED on 36 subjects: cortex is not diffusive
+
+Pre-registration: docs/ccep_replication_prereg.txt, written before the download finished and
+before any subject beyond sub-01 was examined -- deliberately, because sub-01 had already shown
+us the answer we wanted. Decision rule fixed in advance: significantly positive across subjects
+= diffusive contradicted; significantly negative = RETRACT; not significant = inconclusive.
+
+**We did not have to ask anyone for the data.** It is open: OSF WSGZP (doi 10.17605/OSF.IO/
+WSGZP), the release behind Momi 2025 -- 323 stimulation sessions, 36 subjects, simultaneous
+sEEG and 185-ch scalp hd-EEG in BIDS, with stimulating-contact locations in three coordinate
+spaces, digitised scalp positions and per-subject MRI. This voids the "ask Davide for anatomy"
+recommendation written the same morning in paper/sub01_assessment. Their code
+(github.com/Davi1990/Momi_et_al_2024) further confirms our anatomy pipeline already matches
+theirs: sc = log1p(sc)/norm(log1p(sc)) is exactly anatomy.normalise_sc, and the Schaefer
+coordinates come from the public CBIG repo.
+
+**PRIMARY OUTCOME, unit of analysis = SUBJECT (n=36):**
+    state measure        median rho   subjects > 0   Wilcoxon p
+    pre-stimulus s.d.      +0.056       34/36 (94%)   6.9e-08
+    mean |amplitude|       +0.165       36/36 (100%)  2.9e-11
+    8-30 Hz power          +0.063       34/36 (94%)   9.4e-08
+Diffusive predicts NEGATIVE. Observed POSITIVE on all three measures.
+**VERDICT: CONTRADICTED. sub-01 replicates.** The two negative subjects are marginal and thin
+(sub-09: 5 contacts, -0.091; sub-32: -0.022).
+
+**THE EFFECT IS ~3x SMALLER THAN SUB-01 SUGGESTED.** sub-01 gave +0.175 on the s.d. measure
+against a cohort median of +0.056 -- it was one of the stronger subjects, not a typical one.
+Direction and significance survive; the magnitude does not. Anyone quoting +0.17 from the
+single-subject result would be overstating it. Only mean_abs held up (+0.155 -> +0.165).
+
+**THE PSEUDO-REPLICATION CORRECTION, made visible.** Pooling all 2946 contacts gives
+p = 6.7e-253; the honest subject-level p is 2.9e-11. Still overwhelming, but 240 orders of
+magnitude less absurd. That gap IS the pseudo-replication. Both are reported, the pooled one
+labelled as such.
+
+**A CONTAMINATION BUG CAUGHT MID-RUN.** The first pass found 646 sessions against the paper's
+323: the glob was matching the 323 scalp-EEG epoch files alongside the intracranial ones. On
+scalp, "stimulated contact = argmax of the early response" is meaningless and the responder
+threshold behaves differently, so that run mixed modalities. Restricted to ieeg/ the session
+count matches the paper exactly and the result holds (+0.053 -> +0.056). The conclusion did not
+change, but it could have. Also fixed earlier in the same session: a download loop that printed
+DONE without verifying sizes (z05 truncated at 3.35/4.29 GB) and silently skipped the final
+manifest line (the 2.7 GB .zip part was never fetched) because "\n".join leaves no trailing
+newline and `while read` drops an unterminated last line.
+
+**RECORDED ADAPTATION** (the pre-registration permits a loader change only): the release ships
+.npy + .tsv rather than .fif. Times reconstructed from zero_time and sampling_frequency;
+channels flagged `bad` by the release (14% of 44485) excluded. Validated by reproducing sub-01
+from the new source: +0.175/+0.155/+0.181 against the .fif's +0.143/+0.170/+0.149.
+
+**BONUS THE RELEASE HANDED US.** The .json sidecars carry the stimulation parameters --
+"Stimulation of R'6-7 5ma 0.5ms 0.5hz ..." -- so stimulation current is known per run
+(5 mA x241, 3 mA x63, 1 mA x13, 0.1/0.5/4 mA). That makes the k-scaling test -- our only
+validation with genuine ground truth, since input gain MUST scale with stimulation amplitude --
+runnable without asking anyone.
+
+**WHAT THIS CHANGES.** The claim is no longer "one epilepsy patient looked non-diffusive" but
+34-36 of 36 subjects across 323 sessions and three independent state measures, with the global
+trial-gain confound partialled out throughout. That is enough to take to collaborators as a
+finding rather than a concern. The remaining caveats stand: every subject is an epilepsy patient
+with electrodes placed where seizures are suspected; "state" is a pre-stimulus proxy, not the
+model's E_j; and this is focal electrical stimulation, not TMS.
