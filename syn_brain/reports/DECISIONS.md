@@ -2142,3 +2142,48 @@ exploding rows from dominating the summed loss.
 said nothing about optimiser initialisation. The data-driven init was added AFTER the first
 attempt failed to converge, and is recorded here rather than absorbed silently. It changed no
 threshold and no decision rule.
+
+### 2026-12-14 -- k-SCALING ATTEMPT 2: the pipeline now fits CCEP, but the data cannot settle the test
+
+Three fixes to the attempt-1 failures, all made BEFORE re-running, with the beta thresholds
+left untouched so the two attempts are comparable on the outcome measure:
+  FIX 1 bounded parameters, z = B*tanh(u): shared a,b,c1-c4 within 0.2x..5x nominal, k within
+        1/50..50x. Attempt 1's k range of 0.40 to 585 was the signature of an unconstrained
+        search, not of an estimate.
+  FIX 2 per-row RELATIVE loss, mean((sim-y)^2)/mean(y^2), so no single badly-scaled row can
+        dominate the summed objective. Amplitude information survives because sim and y are
+        each normalised once PER SITE, never per row -- the between-current ratio, which is
+        exactly what k controls, is preserved.
+  FIX 3 convergence gate applied BEFORE beta is computed. A site is accepted only if EVERY row
+        reaches relative loss <= 0.5; fewer than 3 survivors returns "NO USABLE FITS", which is
+        explicitly NOT a verdict on the scaling hypothesis. This is our own reportability S2,
+        which attempt 1 violated by reporting a beta from 17 ungated fits.
+Also batched the initialisation grid: 28 minutes -> 23 seconds, identical result (median
+|corr| 0.87). The Euler loop is dispatch-bound, so the whole 84-point grid costs about one
+simulation -- the same optimisation that made the teacher-student work affordable.
+
+**THE FIXES WORKED.** Mean row loss 1.93 -> 0.59, and 9 of 17 sites passed the gate with
+relative loss 0.02-0.37. Attempt 1 produced no fits that would have passed at all.
+
+**RESULT: median beta = +1.995 over the 9 gated sites, 78% positive, Wilcoxon p = 0.129.**
+Pre-registered rule needs median >= 0.5 AND p < 0.05. The median passes; the p does not.
+VERDICT: FAIL -- but for a completely different reason from attempt 1. That was a broken
+pipeline emitting noise (median beta 0.285, p 0.854). This is a working pipeline that cannot
+reach significance with 9 sites, beta ranging -5.41 to +7.27.
+
+**WHY THE VARIANCE IS STRUCTURAL, NOT FIXABLE BY MORE ITERATIONS.** Almost every site contrasts
+3 mA against 5 mA, so log(1.67) = 0.51 sits in the denominator of beta and roughly doubles any
+error in the fitted k-ratio. The dataset does not have the current dynamic range this test
+needs; both sites spanning 1/3/5 mA were rejected by the gate.
+
+**HOW MUCH TO READ INTO THE DIRECTION: not much.** 78% positive with median beta ~2.0 is
+suggestive of real positive scaling, possibly super-proportional, but these are 9 sites SELECTED
+BY A GATE, with enormous spread and p = 0.13. Reading a conclusion into it would repeat the
+attempt-1 mistake in a subtler form, and we are explicitly not doing that.
+
+**NET POSITION ON REAL DATA.** The pipeline can fit intracranial CCEP once initialised from the
+data (9/17 sites, relative loss <= 0.37), and k moves in the right direction with current, but
+this dataset cannot establish the scaling relationship. That is a limitation of the available
+current contrasts -- not of cortex, and no longer of the pipeline. A decisive version needs
+sites stimulated across a wide current range; 1 vs 5 mA gives log(5) = 1.61, three times the
+leverage of 3 vs 5.
