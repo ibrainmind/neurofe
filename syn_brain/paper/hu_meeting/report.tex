@@ -21,9 +21,10 @@ subcortex\\[2pt]\large Briefing for Dr.~Xiaoping Hu (UCR)}
 \begin{keybox}
 \textbf{Two questions were asked; both now have measured answers.}
 \textbf{(1)~How should the coupling be modelled?} The coupling we currently use is provably
-\emph{diffusive}, and on real intracranial stimulation data cortex does not behave diffusively
---- the prediction is contradicted \emph{in sign}, consistently across three independent
-measures of cortical state ($p$ from $2.7\times10^{-7}$ to $4.1\times10^{-12}$).
+\emph{diffusive}, and on real intracranial stimulation data cortex does not behave diffusively.
+This has now been tested on the \textbf{full 36-subject open cohort} (323 stimulation sessions):
+the prediction is contradicted \emph{in sign} in 34--36 of 36 subjects across three independent
+measures of cortical state, with the subject as the unit of analysis ($p=2.9\times10^{-11}$).
 \textbf{(2)~How different are TMS and sEEG?} Less than expected on the stimulation side (a
 focused coil and a depth electrode both drive 1--2 parcels at model resolution), and a great
 deal on the recording side: from the same stimulation events, depth recording identifies which
@@ -94,15 +95,16 @@ response at site $j$ should depend on $j$'s own pre-stimulus state:
 
 \begin{table}[htbp]\centering\small
 \caption{Partial Spearman correlation between a site's own pre-stimulus state and its evoked
-response, controlling for global trial-level gain. Momi CCEP data, sub-01: 89 responding
-contacts across 7 stimulation sites.}
+response, controlling for global trial-level gain. \textbf{Full open cohort: 36 subjects, 323
+stimulation sessions.} The unit of analysis is the \emph{subject} --- contacts within a subject
+share an anatomy, an implantation and a pathology, so pooling them would overstate the evidence.}
 \begin{tabular}{lrrr}
 \toprule
-state measure & partial $\rho$ & positive & $p$\\
+state measure & median $\rho$ & subjects $>0$ & $p$\\
 \midrule
-pre-stimulus s.d.             & $+0.144$ & 73\% & $2.7\times10^{-7}$\\
-pre-stimulus mean $|$amp$|$   & $\mathbf{+0.172}$ & 83\% & $\mathbf{4.1\times10^{-12}}$\\
-pre-stimulus 8--30\,Hz power  & $+0.153$ & 75\% & $5.9\times10^{-8}$\\
+pre-stimulus s.d.             & $+0.056$ & 34/36 & $6.9\times10^{-8}$\\
+pre-stimulus mean $|$amp$|$   & $\mathbf{+0.165}$ & \textbf{36/36} & $\mathbf{2.9\times10^{-11}}$\\
+pre-stimulus 8--30\,Hz power  & $+0.063$ & 34/36 & $9.4\times10^{-8}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -160,6 +162,41 @@ not better ($\rho=-0.50$ between structural degree and off-site sensitivity). Un
 region your parameters describe --- an argument for individualised field modelling in any TMS
 study meant to be regional.
 
+
+
+\section{What else the real data showed, including a failure}
+
+Two further results came out of the same open release, and the second is a negative one we
+think is more informative than the first.
+
+\paragraph{The model can fit intracranial responses --- but only if it is started in the right
+place.} At its nominal parameters the single-node Jansen--Rit model is \emph{anti-correlated}
+with a real cortico-cortical evoked potential ($-0.27$): it peaks about $25$\,ms after the pulse
+where the data peaks about $92$\,ms. That looks like a model failure. It is not. A coarse grid
+over the two synaptic rate constants finds settings where the correlation is $+0.81$, and
+initialising each site from its own waveform raises the shape match to a median of
+$\mathbf{0.87}$ across sites (range $0.62$--$0.98$). \textbf{The model was always expressive
+enough; the optimiser simply never travelled far enough to find it.} This is the same
+``identifiable but not findable'' phenomenon that dominates our synthetic results, appearing
+here for the first time on real recordings --- and it is a concrete argument for
+data-driven initialisation in any fitting pipeline of this kind.
+
+\paragraph{The one test with genuine ground truth did not resolve.} The model's input gain $k$
+multiplies the stimulus, so tripling the delivered current must triple $k$. The release records
+the current for every session, which makes this the only check available to us against a known
+answer. Of 17 sites stimulated at more than one current, 9 produced fits good enough to pass a
+pre-registered convergence gate. Among those, the scaling exponent had a median of $+2.0$ with
+$78\%$ of sites positive --- the right direction --- but $p=0.13$, which does not clear the bar
+we set beforehand. \textbf{We are reporting this as unresolved rather than as support.} The
+limitation is structural: almost every site contrasts $3$ against $5$\,mA, a ratio of $1.67$,
+which leaves too little leverage to estimate a scaling exponent. A decisive version needs sites
+stimulated across a wide current range.
+
+\paragraph{Why we are telling you about the failure.} Because the first version of this analysis
+produced a confident-looking number ($\beta=0.285$) from fits that had not converged, and we
+only caught it by checking. Our own framework says to gate individual fits before reporting
+anything derived from them; we had not applied it to ourselves. The corrected analysis fits
+far better and still declines to answer, which we think is the right outcome to report.
 
 \section{How this meets Zheng Wang's observer--controller framework}
 
@@ -253,8 +290,9 @@ their connectivity and their contribution to the sensors. This is the single lar
 between what we have and what the PD programme needs, and it is a tractable one.
 \item \textbf{No PD data of any kind.} The points in \S4 are transfers from synthetic work plus
 one intracranial subject, not findings about PD.
-\item \textbf{One subject.} The coupling result is sub-01 of the Milan CCEP set. The other 35
-subjects sit behind an access-restricted folder.
+\item \textbf{Subject-specific anatomy.} The coupling result now covers all 36 subjects, but
+every model-based analysis still uses a group connectome: the release provides electrode
+locations and per-subject MRI, not an individual connectome.
 \item \textbf{A pre-stimulus proxy for state.} ``State'' is measured from the pre-stimulus
 signal, which is not the model's $E_j$.
 \end{itemize}
@@ -262,16 +300,18 @@ signal, which is not the model's $E_j$.
 \section{What we would ask Davide Momi for}
 
 \begin{enumerate}\itemsep2pt
-\item \textbf{Access to the remaining 35 subjects.} The coupling result must replicate before it
-is load-bearing. Only sub-01 is currently shared.
+\item \textbf{Nothing, for the data itself --- it is already open.} The full release (36
+subjects, 323 sessions, with stimulating-contact locations, digitised scalp positions and
+per-subject MRI) is public on OSF, and the stimulation current is recorded per session. We have
+replicated on all of it without needing to ask. This also means anyone can check our analysis.
 \item \textbf{Anatomical labels for the depth contacts.} 26 of sub-01's 139 contacts sit within
 $40$\,mm of head centre (7 within $30$\,mm, the deepest at $20$\,mm), i.e.\ deep enough to be
 sampling mesial or subcortical structures. \textbf{If any contacts are in subcortical nuclei,
 this dataset could test cortico-subcortical coupling directly} --- which is precisely the
 missing piece above, and would be by far the highest-value thing to learn.
-\item \textbf{Stimulation parameters per run} (current amplitude, pulse width, polarity). The
-input gain $k$ must scale with stimulation amplitude; this is the only validation available to
-us with genuine ground truth.
+\item \textbf{Sessions with a wide current range}, if any exist beyond the release. The $k$
+scaling test above is limited by $3$-versus-$5$\,mA contrasts; $1$ versus $5$ would give three
+times the leverage and could settle it.
 \item \textbf{Pre/post-surgical outcomes}, where they exist. This is the test that would settle
 the resection sign question on real data rather than in simulation.
 \item \textbf{Repeat sessions for any subject.} Test--retest is the cheapest validation we have:
