@@ -2086,3 +2086,59 @@ trial-gain confound partialled out throughout. That is enough to take to collabo
 finding rather than a concern. The remaining caveats stand: every subject is an epilepsy patient
 with electrodes placed where seizures are suspected; "state" is a pre-stimulus proxy, not the
 model's E_j; and this is focal electrical stimulation, not TMS.
+
+### 2026-12-14 -- k-SCALING TEST: FAIL, and it is a failure of OUR PIPELINE, not a fact about cortex
+
+Pre-registration: docs/k_scaling_prereg.txt, thresholds fixed before any fitting. This was the
+only test available to us with GENUINE GROUND TRUTH -- the model's input gain k multiplies the
+stimulus, so tripling the delivered current must triple k. Every other real-data result in this
+project is a model-free correlation; this was the first check that the FITTING PIPELINE recovers
+something known independently to be true.
+
+**DESIGN.** 19 subject+site pairs in the OSF release were stimulated at more than one current
+(40 runs; 17 usable). Absolute k is confounded with an unknown contact/tissue gain, but that
+gain is a property of the implant and is identical across runs of the same site minutes apart,
+so the RATIO k(hi)/k(lo) is identifiable even though k is not. Each site fitted jointly:
+a, b, c1-c4 shared across its currents, k free per current. Single node, so no connectome or
+leadfield is needed -- which matters, because the release does not provide them.
+beta = log(k_hi/k_lo) / log(I_hi/I_lo); beta=1 proportional, 0 unrelated.
+
+**RESULT: median beta = +0.285 over 17 sites, Wilcoxon p = 0.854, 53% of sites positive.**
+Pre-registered verdict: FAIL (PASS needed median >= 0.5 and p < 0.05).
+
+**BUT THE FIT NEVER CONVERGED, AND THAT DETERMINES THE INTERPRETATION.** Mean row loss went
+26.8 -> 23.0 over 300 iterations, a 14% reduction that plateaued and wobbled non-monotonically.
+Fitted k values span three orders of magnitude and are non-monotonic in current WITHIN a site
+(sub-02 N4-5: k = 63.6, 584.8, 9.4 at 1, 3, 5 mA; sub-15 X'7-8: 86.8 -> 0.40). Those are not
+estimates of anything. So the honest conclusion is NOT "k is unidentifiable from CCEP" -- a
+non-converged fit says nothing about identifiability -- but "our pipeline could not fit
+intracranial CCEP data well enough to run the test". The pre-registration anticipated this
+reading, which is why FAIL was defined as "a serious finding about the pipeline".
+
+**THE DIAGNOSTIC IS THE VALUABLE PART, AND IT IS THIS PROJECT'S OWN RESULT ON REAL DATA.**
+At nominal parameters the single-node model is ANTI-correlated with real CCEP waveforms: it
+peaks ~25 ms after the pulse where a CCEP peaks ~92 ms, correlation -0.27. A grid over (a, b)
+shows the model CAN represent the waveform -- at a=23 against a nominal 101, correlation +0.81.
+Adding a per-site data-driven initialisation (grid over a, b, plus a free polarity, since the
+sign of a bipolar depth recording depends on which contact is listed first) raised the shape
+match to **median |corr| 0.87 across sites, min 0.62, max 0.98**. The model is expressive
+enough; the optimiser simply does not travel the log-offset of -1.47 to reach it. That is
+"identifiable but not findable" -- the central finding of the two-node study -- appearing for
+the first time on REAL DATA, and it is the third independent confirmation that the binding
+constraint in this project is the SEARCH.
+
+**WHERE WE FAILED OUR OWN STANDARD.** docs/reportability (S2) says: gate individual fits and
+report the gate. Applied here, all 17 sites would be rejected as non-converged and the correct
+output is "no usable fits", not "beta = 0.285". We computed and reported a number from ungated
+fits -- precisely the failure mode the framework exists to prevent. Recorded so the next attempt
+does not repeat it.
+
+**WHAT A VALID RE-RUN NEEDS** (not yet done; would be a separate, separately-labelled attempt):
+bounded parameters -- k ranging over 0.4 to 585 is diagnostic of an unconstrained search; a
+convergence gate applied BEFORE any beta is computed; and amplitude handling that prevents a few
+exploding rows from dominating the summed loss.
+
+**RECORDED DEVIATION.** The pre-registration fixed the data, windows, outcome and thresholds but
+said nothing about optimiser initialisation. The data-driven init was added AFTER the first
+attempt failed to converge, and is recorded here rather than absorbed silently. It changed no
+threshold and no decision rule.

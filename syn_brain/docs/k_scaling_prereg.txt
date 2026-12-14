@@ -1,0 +1,102 @@
+PRE-REGISTRATION: does fitted input gain k scale with stimulation current?
+=============================================================================
+
+Written 2026-12-13 before any fitting was run. This is the only test available to
+us with GENUINE GROUND TRUTH: the model's input gain k multiplies the stimulus,
+so if the delivered current is tripled the fitted k must triple. Everything else
+we have done on real data is model-free correlation; this is the first check of
+whether the FITTING PIPELINE recovers something known to be true.
+
+
+1. WHY THE TEST IS POSSIBLE WITHOUT A CONNECTOME OR LEADFIELD
+---------------------------------------------------------------
+
+We have neither for these subjects. Two facts make the test work anyway.
+
+(a) Our own misspecification results say k is carried by the DIRECT, DRIVEN,
+    LOCAL response, not by the coupling term (tracking rho +0.87 for k against
+    +0.12 for coupling-derived parameters). So a SINGLE-NODE fit to the local
+    evoked response is the regime in which k is identifiable. No network is
+    needed, which is fortunate because we do not have one.
+
+(b) The absolute scale is unidentifiable -- a depth contact records in volts
+    through an unknown tissue/electrode gain that is confounded with k. BUT that
+    gain is a property of the contact and the implant, and it is IDENTICAL across
+    runs of the same site minutes apart. So while k itself is not recoverable,
+    THE RATIO k(5 mA)/k(3 mA) IS. The test is therefore a within-site ratio, and
+    is immune to the unknown gain by construction.
+
+
+2. DESIGN
+----------
+
+Data: the 19 subject+site pairs in the OSF release that were stimulated at more
+than one current (40 runs; 17 pairs with two currents, 2 pairs with three).
+
+For each site, all its runs are fitted JOINTLY with:
+    SHARED across currents : a, b, c1, c2, c3, c4   (tissue properties do not
+                             change between runs minutes apart)
+    SEPARATE per current   : k                      (the only thing that changed)
+This is the structure the experiment actually has, and it is much stronger than
+fitting runs independently, where other parameters could absorb the amplitude
+change.
+
+Target signal: the trial-averaged evoked response at the STRONGEST RESPONDING
+contact of that site (excluding the stimulated contact itself, whose early signal
+is dominated by the stimulation artifact), over 20-250 ms, baselined on
+-50..0 ms. Each site's data is divided by a single constant (its own r.m.s. at
+the lowest current) so the fit is scale-free; because the constant is shared
+across that site's currents, k-ratios are unaffected.
+
+Model: single-node Jansen-Rit from core/diffsim.py, the same code pinned to
+neurofe by tests/test_diffsim.py. No coupling, since there is one node.
+
+
+3. OUTCOME AND THRESHOLDS, FIXED NOW
+--------------------------------------
+
+For each site and each pair of currents (I_hi, I_lo) define the SCALING EXPONENT
+
+    beta = log( k_hi / k_lo ) / log( I_hi / I_lo )
+
+    beta = 1  -> k scales proportionally with current, as the model requires
+    beta = 0  -> fitted k is unrelated to the delivered current
+    0<beta<1  -> compressive: real but sub-proportional, which is what tissue
+                 saturation at higher currents would produce
+
+PRIMARY OUTCOME: the median of beta across the 19 sites.
+
+DECISION RULE:
+    PASS      median beta >= 0.5 AND significantly > 0 (Wilcoxon, two-sided,
+              alpha 0.05). The pipeline recovers the known relationship.
+    PARTIAL   significantly > 0 but median beta < 0.5. A real but strongly
+              compressive relationship; report as such and do not call it a pass.
+    FAIL      not significantly > 0. The pipeline does not recover a relationship
+              that is true by construction, which would be a serious finding
+              about the pipeline and must be reported as one.
+
+The 0.5 boundary is set now, before any fitting, and will not be moved. It is
+deliberately lenient about saturation (which is real physiology) while still
+requiring that most of the proportionality be recovered.
+
+
+4. WHAT A PASS WOULD AND WOULD NOT ESTABLISH
+----------------------------------------------
+
+WOULD: that on real intracranial data the fitting pipeline recovers a quantity
+whose true value is known independently. That is the first such demonstration in
+this project.
+
+WOULD NOT: validate the network model, the coupling form, or any parameter other
+than k. A single-node fit says nothing about g or about regional read-out. Nor
+does it establish that k means "input gain" physiologically -- only that whatever
+the pipeline calls k tracks the delivered current.
+
+ANTICIPATED CONFOUNDS, recorded now so they cannot be invoked selectively later:
+  * saturation at 5 mA would compress beta below 1; this is physiology, not
+    pipeline failure, and is why PARTIAL exists as a separate verdict.
+  * the stimulation artifact grows with current and could leak into the 20-250 ms
+    window; the window starts at 20 ms specifically to avoid it.
+  * with 19 sites and mostly a single 3-vs-5 mA contrast (ratio 1.67), the
+    dynamic range is small, so beta will be noisy. The two sites spanning
+    1-3-5 mA carry more information and will be reported separately.
