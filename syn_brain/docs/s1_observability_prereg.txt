@@ -1,0 +1,91 @@
+PRE-REGISTRATION S1: is a hidden hippocampal node's excitability observable, and from where?
+==============================================================================================
+
+Written 2026-12-15, before any S1 simulation. Follows paper/subcortex_path/report.pdf (stage
+S1) and S0's measured facts (cortico-hippocampal edge non-diffusive with the same sign as
+cortex, reachability 72%, hippocampal responses as loud as cortical). Already seen: all
+DECISIONS.md results. Not seen: any synthetic network containing hippocampal nodes.
+
+THE QUESTION, in observer language: with cortex stimulated and only ACCESSIBLE sensors
+recorded, what does each sensor geometry know about the hippocampal node's local excitability
+a_hip? This is the Hu programme's feasibility question, answered before any data collection,
+with the project's signature split between INFORMATION (Cramer-Rao) and ATTAINMENT (what a
+fit actually recovers) -- the gap study A showed can exceed an order of magnitude.
+
+1. THE SYNTHETIC SYSTEM (teacher = student, matched; declared inverse crime -- this measures
+   observability of the MODEL CLASS, not robustness, which is S2's job)
+------------------------------------------------------------------------------
+ network    12 nodes: the standard evenly-spread 10-parcel cortical subset + 2 hippocampal
+            nodes (L/R at canonical MNI centroids (-28,-22,-16), (28,-22,-16)).
+ SC         cortical block = the real Schaefer counts; hippocampal rows synthetic:
+            distance-dependent exp(-d/60 mm) to every cortical parcel, scaled so the median
+            nonzero hippocampal entry equals the median nonzero cortico-cortical count
+            (anchored on S0's finding that hippocampal responses are NOT attenuated);
+            hip-hip link at the same scale; whole 12x12 then normalise_sc as always.
+ distances  cortical block real; hippocampal tracts = 1.2 x Euclidean (declared approximation;
+            the tract/Euclidean ratio in the real matrix motivates the 1.2).
+ coupling   laplacian at g* = 30 -- the default of record TONIGHT. If the concurrently
+            running coupling decision switches the default, S1 is re-run under the new form
+            (one batched pass); this document stays frozen either way.
+ teachers   8, seeds 300-307 (never used before), draw_teacher(12, spread 0.5); a_hip drawn
+            INDEPENDENTLY of a_ctx: multiplier exp(U(-0.5, 0.5)), rng seed 400+teacher seed.
+ stimulus   cortical only (the clinically accessible input): single site = cortical node 0,
+            amplitudes (500, 1000, 2000), the standard pulse/window.
+ free params (10): a_ctx (shared by the 10 cortical nodes), a_hip (shared by the 2
+            hippocampal nodes), b, g, c1-c4, mu, k global. Everything else at nominal.
+
+2. THE THREE SENSOR REGIMES (the only thing that varies)
+----------------------------------------------------------
+  (i)   direct     delta rows on the 10 cortical nodes + ONE hippocampal contact (hip-L);
+                   hip-R stays unobserved. The regime the 249 real sessions live in.
+  (ii)  cortical   delta rows on the 10 cortical nodes only; both hippocampal nodes hidden.
+                   THE OBSERVER QUESTION. Information about a_hip arrives only through the
+                   coupling's effect on cortical dynamics.
+  (iii) scalp      sub-01's sphere leadfield, 185 channels, columns for the 12 sources
+                   (hippocampal columns computed at the mapped MNI positions -- deep, hence
+                   weak and smeared), common average reference.
+Noise convention for the Fisher bounds: per regime and teacher, sigma = target r.m.s. / 10
+(20 dB SNR), i.e. EQUAL RECORDING QUALITY across regimes, so the comparison isolates what the
+SENSOR GEOMETRY loses, not the amplifier. CRB scales exactly as 1/SNR, so other SNRs are
+arithmetic, not new runs. Fits are to noise-free targets (house convention).
+
+3. WHAT IS COMPUTED, AND THE RULES, FIXED NOW
+-----------------------------------------------
+For each regime: CRB(a_hip) at truth (finite-difference Jacobian over the 10 log-parameters),
+and fitted recovery (fix stack: bounds +-log5, k +-log50; 13-pt mu-scan init; R=2 restarts,
+winner by loss; 300 iters, lr 0.03, torch seed 0). IDENTIFIED = median |error| <= 10% AND
+worst <= 25% over the 8 teachers, as everywhere in this project.
+
+ GATE S1-A (sanity, blocks everything): regime (i) must IDENTIFY a_hip. A direct contact on
+   the structure with matched equations is the easiest possible case; failure means the
+   machinery (per-structure split, 12-node anatomy) is broken, and nothing else is reported.
+
+ PRIMARY VERDICT = regime (ii), read with the information/search split:
+   OBSERVABLE          a_hip IDENTIFIED from cortical contacts alone.
+   INFORMATION-LIMITED CRB(a_hip) > 10%: no estimator could do it at this SNR; the honest
+                       answer to the observer question is "not from these sensors" and the
+                       programme needs direct contacts or a different observable.
+   SEARCH-LIMITED      CRB(a_hip) <= 10% but the fit fails: the information exists and the
+                       optimiser does not reach it -- the project's recurring regime; next
+                       lever is restarts/init, not new sensors.
+ Regime (iii) is reported with the same three labels, SECONDARY (its realism depends on the
+ modality-wall outcome, still running as this is written).
+
+SECONDARY: CRB and recovery of a_ctx per regime (does adding the hidden structure damage the
+cortical measurement?); fitted-vs-true scatter for a_hip; which restart wins.
+
+4. DECLARED LIMITATIONS
+-------------------------
+Matched teacher/student by design -- S1 upper-bounds what S2 (real data, misspecified) can
+achieve. The hippocampal SC is synthetic (anchored to one measured fact, S0's amplitude
+ratio). Two hippocampal nodes shared one a_hip -- within-structure heterogeneity is out of
+scope. A single cortical stimulation site; the montage results say more sites can only help,
+so a negative regime-(ii) verdict here is not final -- the pre-declared follow-up is the
+design-tool question "which montage would make a_hip observable", which is exactly the tool's
+intended use.
+
+5. COMPUTE
+-----------
+One batched fit pass (3 regimes x 8 teachers x 2 restarts = 48 fits, N=12) ~1.5-2 h solo +
+cheap FD Jacobians; queued to start after tonight's coupling cells finish (CPU is committed
+until then). Script: scripts/s1_observability.py.
