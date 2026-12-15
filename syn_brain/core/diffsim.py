@@ -289,7 +289,10 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     # Self term -d_i * E_i of the Laplacian. dg is diagonal, so dg @ E is exactly -deg * E
     # elementwise (checked bit-identical) and ~3x cheaper -- which matters because this is
     # recomputed on every sub-step below, as neurofe does.
-    deg = w_n.sum(1).view(-1, 1)
+    # w_n may be (N, N) shared, or (B, N, N) with one network per batch row (each row then
+    # needs net.dist batched identically); sum(-1).unsqueeze(-1) gives (..., N, 1) either way
+    # and is bit-identical to the former sum(1).view(-1, 1) in the 2-D case.
+    deg = w_n.sum(-1).unsqueeze(-1)
     s_bar = resting_rate(rest_base) if coupling_mode == "non_diffusive_centred" else 0.0
     if coupling_mode == "momi_centred":
         _e_rest = resting_state(rest_base)[1]

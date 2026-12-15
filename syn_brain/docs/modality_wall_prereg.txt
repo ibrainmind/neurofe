@@ -1,0 +1,148 @@
+PRE-REGISTRATION: does modelling volume conduction break the modality wall?
+=============================================================================
+
+Written 2026-12-15, after study A's O4 result and BEFORE any multichannel scalp
+fitting. O4 established the baseline this study must beat: single-channel scalp
+fits of the same stimulation events share NOTHING with depth fits (median
+per-subject rho = +0.000 for a, all |rho| <= 0.12, 262 dual-gated pairs).
+
+THE PHYSICAL HYPOTHESIS. A scalp channel records a volume-conducted weighted sum
+of all active cortex (the leadfield), not the stimulated tissue. Fitting a
+single node to that mixture therefore measures a fictitious averaged source.
+If that is the correct explanation of O4, then fitting a NETWORK model whose
+simulated activity is projected through an explicit per-subject leadfield to ALL
+scalp channels at once -- so the mixing is explained by the model rather than
+absorbed into the parameter -- should recover parameters that track the depth
+fits. If O4 instead reflects something deeper (scalp simply does not carry the
+local parameter), multichannel fitting will not help. Either answer is physics.
+
+GROUND TRUTH. The depth-fit a (and k) per session from study A
+(results/cohort_reliability/chunk*.npz, arm=full, mod=ieeg, gated). Study A
+measured a_depth split-half reliability +0.73 -- reliable enough to rank against.
+
+
+1. PER-SUBJECT LEADFIELD, verified on sub-01 before this document was frozen
+------------------------------------------------------------------------------
+ (a) MNI -> subject-T1w affine, fitted by least squares on the release's PAIRED
+     ieeg electrode coordinates (both spaces shipped per subject). Measured on
+     sub-01: 179 pairs, mean residual 0.00 mm -- the release's MNI coordinates
+     are an exact affine of the T1w ones, so this mapping is lossless.
+ (b) Schaefer-200 MNI centroids (CBIG official,
+     external/Schaefer2018_200_7N_centroids.csv) mapped into T1w. Parcel
+     ordering vs the PyTepFit SC/distance matrices validated:
+     spearman(centroid Euclidean distance, tract distance) = 0.707 over
+     connected pairs (a scrambled ordering would give ~0).
+ (c) Scalp montage: the release's digitised electrode positions (T1w mm) +
+     NAS/LPA/RPA landmarks (eeg/*_coordsystem.json), all 36 subjects.
+ (d) Head model: MNE 3-layer SPHERE fitted to the electrode cloud; sources =
+     parcel centroids, FIXED RADIAL orientation (outward from sphere centre);
+     sources shrunk inside 95% of the inner sphere radius where needed.
+     DECLARED LIMITATION: a sphere is not a BEM and radial is not the true
+     pyramidal orientation; both errors are smooth and shared across sessions
+     of a subject, and the outcome is a WITHIN-SUBJECT rank correlation, which
+     is exactly the statistic most robust to a shared leadfield error.
+ (e) Common average reference applied identically to data and leadfield.
+     Channels = the session's good channels only.
+
+2. THE FROZEN FIT (one multichannel network fit per session)
+--------------------------------------------------------------
+  network      stimulated parcel p* (nearest centroid to the stimulated
+               contact's MNI coordinate; sessions whose stimulated pair has no
+               coordinate row are excluded and counted) + its 9 strongest
+               neighbours by the normalised group SC row; SC re-normalised over
+               the subset (normalise_sc), true tract distances, laplacian
+               coupling (the project's working default), per-subject leadfield
+               columns for the 10 parcels.
+  stimulus     ki = 1 at p* only (CCEP is focal); pulse (110,120) ms, T 400 ms,
+               warmup 300 ms (laplacian coupling is identically zero at uniform
+               rest, so the network settles like a single node; grad_warmup 150).
+  data         trial-averaged scalp epochs, good trials, baselined (-50..0),
+               window 20-250 ms post-pulse, all good channels, common average
+               reference, one Frobenius normalisation per session.
+  free params  NAMES9 = a b g c1-c4 mu k. Bounds z = B*tanh(u):
+               +-log(5) for a,b,c1-c4,mu and g (g around g*=30), +-log(50) for k.
+               STUDY-A LESSON APPLIED: the (a, b) box is CENTRED ON THE INIT
+               (base_a = nominal*exp(la_init)), not on nominal, because study A
+               found 49% of real-data fits pinned at the nominal-centred floor.
+  init         the data-independent 84-point (a, b) grid (study A machinery)
+               correlated against the session's STRONGEST scalp channel; mu, g,
+               c1-c4, k at base. One GLOBAL target sign per session, chosen by
+               the better |init grid correlation| (dipole-orientation ambiguity;
+               deterministic, no truth used). R = 1 start (no restarts) -- if
+               gating collapses, a separately-labelled attempt 2 may add
+               restarts, exactly as the k-scaling attempt structure.
+  optimiser    Adam lr 0.03, cosine, 400 iterations, torch seed 0, float64.
+  GATE         relative loss <= 0.5, same as study A. Ungated fits contribute
+               only to the gate census.
+  fits         310 full sessions + even/odd trial halves FOR GATED FULL FITS
+               ONLY (the split-half control), batched in chunks, cached,
+               resumable. No shared-init arm (circularity was quantified in
+               study A; the init here uses one channel of the same data).
+
+3. OUTCOMES AND DECISION RULES, FIXED NOW
+-------------------------------------------
+Unit of analysis = subject; a subject contributes with >= 5 qualifying
+sessions; each leg needs >= 8 contributing subjects (36 possible), else
+NO USABLE COHORT. Wilcoxon two-sided, alpha .05 throughout.
+
+M0  GATE CENSUS (descriptive): fraction of sessions whose multichannel scalp
+    fit converges; loss distribution. If < 30% gate, the study reports NO
+    USABLE FITS -- a statement about the search/model, NOT about the physics --
+    and stops; a pre-declared exploratory re-read at gate <= 1.0 may be
+    reported, labelled exploratory.
+
+M1  PRIMARY -- THE WALL TEST. Per subject: Spearman rho(a_scalp_multi, a_depth)
+    across sessions where the study-A depth fit AND this study's scalp fit both
+    pass their gates.
+      TRACKS: median per-subject rho >= 0.5 AND p < 0.05.
+      baseline to beat: O4's single-channel +0.000.
+    VERDICT:
+      WALL BROKEN      TRACKS passes.
+      WALL WEAKENED    median rho >= 0.3 and p < 0.05 (reported as partial;
+                       the threshold is fixed now, before results).
+      WALL STANDS      otherwise, PROVIDED M3 shows the scalp fit is itself
+                       split-half reliable (median rho >= 0.5); if M3 also
+                       fails, the verdict is SEARCH/MODEL FAILURE, not a
+                       statement about scalp physics.
+    SENSITIVITY (pre-declared): M1 recomputed excluding sessions whose depth a
+    sits at its bound (49% in study A); and partial rho controlling the
+    session's scalp response r.m.s.
+
+M2  SECONDARY: the same test for k. No threshold promoted to a verdict (study A
+    demoted k); reported for completeness.
+
+M3  SCALP-MULTI SPLIT-HALF RELIABILITY (the control that disambiguates M1):
+    per subject, rho(a_h1, a_h2) across sessions with both halves gated.
+    Interpretation table:
+      M1 pass                          -> noninvasive measurement demonstrated.
+      M1 fail + M3 pass (>= 0.5)       -> scalp measures something RELIABLE but
+                                          DIFFERENT: head-model or observable
+                                          problem, not noise.
+      M1 fail + M3 fail                -> the multichannel fit is not yet a
+                                          measurement; search/capacity problem.
+
+M4  MECHANISM CHECK (descriptive, no threshold): does the fitted model actually
+    use the network? Report the fitted g distribution and the fraction of
+    gated sessions where zeroing the coupling (g=0, same other params) changes
+    the simulated scalp pattern by > 10% relative -- if the winning fits are
+    effectively single-node-through-a-leadfield, that is worth knowing.
+
+4. DECLARED LIMITATIONS AND NON-CLAIMS
+----------------------------------------
+Sphere head model and radial orientations (shared within subject; attacks
+absolute topography more than within-subject ranks). Group SC for every
+subject. The 10-node subnetwork is a modelling choice; information outside it
+is invisible. a_depth is itself a model fit, not tissue truth. A WALL BROKEN
+verdict demonstrates recoverability of the DEPTH-FIT parameter from scalp, in
+epilepsy patients, with electrical stimulation -- not TMS, not healthy cortex.
+A WALL STANDS verdict under M3-pass does not prove scalp CANNOT work: it rules
+out this head model + observable, and the pre-declared next refinements are a
+BEM leadfield and surface-normal orientations.
+
+5. ALREADY-SEEN, DECLARED
+---------------------------
+All of study A (including every depth fit used here as ground truth and the O4
+baseline), the sub-01 leadfield smoke test above (built to verify the pipeline
+runs; its leadfield is used unchanged), and D2. No multichannel scalp fit has
+been run on any session. Compute estimate ~4-5 h fitting + ~15 min leadfields;
+fallback under the 8 h budget rule: random subject subsample (numpy seed 0).
