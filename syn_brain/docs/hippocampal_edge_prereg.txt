@@ -1,0 +1,45 @@
+PRE-REGISTRATION: is the CORTICO-SUBCORTICAL edge diffusive? (hippocampus first)
+==================================================================================
+
+Written 2026-12-15, before the analysis runs. Already seen and declared: the cortical result
+(34-36/36 subjects, state-dependent gain POSITIVE, diffusive contradicted in sign) on the
+SAME dataset, and the contact labels (385 subcortical contacts; results/subcortex/
+contact_labels.npz). NOT yet seen: any state-dependence statistic computed on subcortical
+receiver contacts. This is the first measurement of the cortico-subcortical edge, which is
+the edge every observer / PD-AD screening model actually depends on.
+
+QUESTION. When cortex is stimulated and a HIPPOCAMPAL contact responds, does the hippocampal
+response depend on the hippocampus's own pre-stimulus state?
+  diffusive coupling (response ~ E_ctx - E_hip): more active hippocampus -> SMALLER response.
+  non-diffusive gain (response ~ S(E_ctx) x receiver sigmoid): more active -> LARGER response.
+The cortical answer was LARGER (positive) everywhere. If the cortico-subcortical edge behaves
+differently, a hybrid coupling (diffusive to subcortex, non-diffusive within cortex, or vice
+versa) becomes the physically indicated model -- directly actionable for the subcortex path.
+
+DESIGN. Identical processing to the frozen cortical pipeline (scripts/ccep_replicate.py:
+windows PRE -300..-200 ms, BASE -50..0, RESP 20-250, responders > 3x median, partial Spearman
+against all other contacts' state). Receivers restricted to contacts labelled hippocampal
+(scout labels, 2 mm tolerance). Sessions whose STIMULATED pair is itself subcortical (5) are
+EXCLUDED from the primary and reported separately (they measure the reverse edge).
+
+PRIMARY OUTCOME (multiplicity controlled by naming ONE): per subject, the median partial rho
+over its hippocampal responder contact-sessions, using the mean-|amplitude| state measure
+(the strongest and most consistent in the cortical study: 36/36 positive). Wilcoxon across
+subjects, two-sided, alpha .05, subjects need >= 3 hippocampal responder contact-sessions.
+  significantly POSITIVE  -> the cortico-hippocampal edge shows the same non-diffusive
+                             state-dependent gain as cortex.
+  significantly NEGATIVE  -> the edge is diffusive-like: a hybrid coupling is indicated, and
+                             this would be the more surprising and more valuable outcome.
+  not significant         -> inconclusive; reported as such.
+
+SECONDARY (no verdict power): the other two state measures (sd, 8-30 Hz power); amygdala and
+putamen receivers, same statistic (expected underpowered: 62 and 9 contacts); paired
+within-subject comparison of hippocampal vs cortical contact effect sizes; and REACHABILITY,
+the feasibility number for the whole subcortex programme: the fraction of cortical-stimulation
+sessions in which >= 1 hippocampal contact is a responder, plus the hippocampal/cortical
+response amplitude ratio.
+
+CAVEATS DECLARED NOW. Hippocampi in an epilepsy cohort are frequently sclerotic -- the
+sampled structure is not healthy tissue, and mesial temporal implants are placed BECAUSE
+pathology is suspected there. Labels are scout-grade (MNI atlas, 2 mm). Bipolar derivations
+mix the two contacts of each pair. "State" remains a pre-stimulus proxy.

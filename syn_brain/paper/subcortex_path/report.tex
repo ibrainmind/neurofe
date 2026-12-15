@@ -1,0 +1,156 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}\usepackage{booktabs}\usepackage{amsmath,amssymb}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\definecolor{warnbg}{HTML}{FCF0E8}
+\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+\newenvironment{warnbox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{warnbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}\textbf{The subcortex path}\\[3pt]
+\large How subcortical nodes enter the model, what can be validated with data already in
+hand, and the staged gates --- formulation for William's decision}
+\author{syn\_brain study}\date{15 December 2026}
+\begin{document}\maketitle\vspace{-0.9cm}
+
+\begin{keybox}
+\textbf{The goal this serves.} Early PD/AD pathology is subcortical--limbic; the accessible
+measurements are cortical. Closing that gap is a \emph{state-observer} problem --- infer
+hidden subcortical state from measured signals through a model of the coupling --- and it is
+the stated purpose of both the Hu programme and the digital-twin ambition.
+\textbf{What changed this week:} (i)~the open CCEP release turns out to reach subcortex
+(314 hippocampal + 62 amygdala + 9 putamen contacts; 249/323 sessions record subcortically
+during \emph{known} cortical stimulation; 5 sessions stimulate subcortical sites directly);
+(ii)~fitted $a$ met measurement standards on real data; (iii)~the depth$\to$scalp modality
+wall was measured (and the multichannel attempt to break it is running now). Together these
+make the subcortex path \emph{empirical from day one} rather than purely synthetic.
+\end{keybox}
+
+\section{Strategic reframe: hippocampus first, thalamus/BG second}
+
+The PD-proper structures (substantia nigra, thalamus, pallidum) are \textbf{not} in this
+dataset --- epilepsy implants are mesial-temporal. The hippocampus \emph{is}, at scale.
+That decides the order of attack on practical grounds, and it is not a detour:
+\begin{itemize}\itemsep2pt
+\item For the \textbf{AD axis} of the early-detection goal, hippocampus is the primary
+structure, and a validated \emph{cortico-hippocampal} model with a hippocampal excitability
+parameter is a direct biomarker candidate.
+\item Everything methodological --- how to add a hidden node, what its observability from
+cortical/scalp sensors is, how to validate against direct recordings --- transfers to
+thalamus/BG unchanged when PD-appropriate data arrives. Hippocampus is where we can be
+\emph{wrong cheaply}.
+\end{itemize}
+
+\section{The four modelling decisions, with recommendations}
+
+\paragraph{D1 --- node model for subcortical structures.} Start with the same Jansen--Rit
+mass for hippocampal nodes. Defensible as a first approximation (archicortex retains the
+excitatory--inhibitory loop structure JR abstracts), keeps the entire fitting/Fisher machinery
+unchanged, and the question this phase asks --- \emph{is the hidden node's excitability
+recoverable at all?} --- is about information flow, not about hippocampal rhythmogenesis.
+A structure-specific mass model (and a thalamic relay model later) is a declared refinement,
+not a prerequisite.
+
+\paragraph{D2 --- coupling form for the cortico-subcortical edge.} Not assumed: \emph{measured
+first}. The state-dependence test that contradicted diffusive coupling in cortex is being run
+on hippocampal receiver contacts right now (\code{docs/hippocampal\_edge\_prereg.txt}; the
+pre-registration admits three outcomes, and a diffusive-like edge --- opposite to cortex ---
+would indicate a \emph{hybrid} coupling, which our simulator can already express per-edge).
+This is, to our knowledge, the first time the project chooses a modelling assumption by
+measuring it on the relevant edge beforehand.
+
+\paragraph{D3 --- connectivity.} Group cortico-hippocampal SC (the hippocampus is present in
+standard HCP-derived connectomes; the Schaefer cortical nodes are unchanged). The localisation
+law softens the stakes: identifiability follows the stimulus field and the \emph{sensors},
+not the connectome, and in S2 the hippocampus is directly recorded --- SC errors mainly
+distort the coupling estimate, not the local parameter. For S1 (synthetic), SC enters the
+teacher and the student identically.
+
+\paragraph{D4 --- sensor model, the decision that matters most.} Three regimes, in decreasing
+observability, all expressible in the existing \code{lm\_dm} machinery:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+regime & sensor row for a hippocampal node & available in data\\
+\midrule
+direct depth contact & near-delta (contact in the structure) & 249 sessions\\
+cortical-only depth & zero direct row; influence only via coupling & all sessions\\
+scalp EEG & deep-source leadfield: weak, smeared & all sessions (27 subj.\ with positions)\\
+\bottomrule
+\end{tabular}
+\end{center}
+The central observer question --- \emph{can cortical measurements alone reveal hippocampal
+state?} --- is exactly the middle row, and it can be answered with Fisher bounds plus
+attainability checks \textbf{before any new data is collected}.
+
+\section{The staged plan, with gates}
+
+\begin{keybox}\small
+\textbf{S0 (running now)} --- the edge measurement. Hippocampal state-dependence sign test +
+reachability (fraction of cortical-stim sessions with a hippocampal responder). \emph{Gate:}
+any outcome proceeds; the sign chooses D2's coupling; reachability $<\!20\%$ would downgrade
+S2's feasibility.\\[4pt]
+\textbf{S1} --- synthetic observability (1--2 days). Add 2 hippocampal nodes to the N=10
+cortical network; teacher--student with per-structure $a$. Fisher \emph{and} fitted recovery
+(the study-A lesson: a bound is not an attainment) for the three sensor regimes of D4.
+\emph{Gate:} hippocampal $a$ recoverable in regime (i) --- else the model, not the data, is
+the blocker. The regime-(ii) result, whatever it is, IS the observer-feasibility verdict the
+Hu programme needs.\\[4pt]
+\textbf{S2} --- real-data recovery (2--3 days). Fit the cortico-hippocampal subnetwork to the
+249 sessions with hippocampal recordings; hold the hippocampal contact OUT of the fit and
+predict it (regime-ii test with built-in ground truth), then fit WITH it (regime-i) and apply
+the study-A measurement standards (split-half, run-stability, gate validity) to hippocampal
+$a$. \emph{Gate:} hippocampal $a$ split-half reliable $\Rightarrow$ first validated
+subcortical parameter in the project.\\[4pt]
+\textbf{S3} --- the reverse edge (days). The 5 subcortical-stimulation sessions give a KNOWN
+subcortical input and the full cortical response --- a direct measurement of the
+hip$\to$cortex transfer against which the S2 model's prediction is checked without fitting
+anything new.\\[4pt]
+\textbf{S4} --- PD structures. Requires what this dataset lacks: thalamic/BG sensing (9
+putamen contacts are a pilot at best) or a different cohort (DBS patients; or Zheng Wang's
+nightly-EEG observer route, now informed by S1's measured observability instead of assumed
+observability). This is where the programme decision belongs, made with S1--S3 in hand.
+\end{keybox}
+
+\section{How this interacts with the other two running studies}
+
+The \textbf{coupling decision} (running tonight) sets the default form S1--S2 inherit; if S0
+finds a different sign on the cortico-subcortical edge, the hybrid form overrides the default
+for that edge specifically --- physics beats convention, per the pre-registered rules. The
+\textbf{modality-wall} result sets expectations for D4's scalp regime: if multichannel fitting
+recovers depth parameters at cortex, the same machinery is the route to scalp-based
+subcortical observation; if the wall stands, the honest conclusion is that subcortical
+read-out needs either direct contacts or the longitudinal global-index route --- and the Hu
+briefing's caution about passive regional ambitions gets measured backing.
+
+\section{What exists already, what must be built}
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+piece & status & note\\
+\midrule
+contact labels, 30 subjects & \textbf{done} (scout) & \code{results/subcortex/contact\_labels.npz}\\
+edge sign test & \textbf{running} & S0, pre-registered\\
+per-row batched nets in diffsim & \textbf{done today} & S1/S2 fits are one batched pass\\
+per-subject leadfields & \textbf{done today} & scalp regime of D4\\
+hippocampal nodes in anatomy & to build & SC rows + contact sensor rows ($\sim$half a day)\\
+Fisher per-structure bounds & exists & \code{pernode\_crb.py} machinery, re-pointed\\
+ABIDE subcortical fMRI (E7) & parked & different modality; revisit at S4\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{warnbox}
+\textbf{Honest limits, stated before the work.} Epileptic hippocampi are not healthy tissue;
+every quantitative claim inherits that cohort. The 5 reverse-edge sessions are an anecdote's
+worth of data, used only as a prediction check, never fitted. Nothing in S0--S3 touches PD
+structures; calling this ``the subcortex path'' is accurate, calling it ``the PD path'' would
+not be --- it is the method rehearsal for it, plus the AD-axis biomarker candidate.
+\end{warnbox}
+\end{document}

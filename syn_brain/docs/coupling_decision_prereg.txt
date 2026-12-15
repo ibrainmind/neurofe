@@ -1,0 +1,71 @@
+PRE-REGISTRATION: should the project's default coupling switch from Laplacian to momi?
+========================================================================================
+
+Written 2026-12-15, BEFORE the re-run it governs. Already seen and declared: every number in
+DECISIONS.md, in particular (i) the original C3 crossover (2026-12-11: lap->lap 3 identified /
+4.1% held-out; momi->momi 1 / 30.5%; lap->momi 1 / 43.5%; momi->lap 2 / 48.2%), run WITHOUT
+the fix stack; (ii) D2 (2026-12-15): momi->momi WITH the fix stack reaches 2 identified
+(a 0.3%, k 0.1%) and held-out 6.23%; (iii) the 36-subject real-data result that cortex is not
+diffusive. NOT yet seen: any fix-stack run of the other three cells. That asymmetry is the
+point of this document: the switch rule is fixed before the missing cells exist.
+
+WHY A SWITCH IS EVEN ON THE TABLE. The Laplacian is the working default because it won every
+fitting test -- but those tests pre-date the fix stack, and the Laplacian's structural
+assumption is contradicted in sign by real cortex (34-36/36 subjects), with the measured
+consequence that intervention predictions invert. If momi (bounded, non-diffusive, sigmoid-
+outermost; the physically defensible direction) is now EQUALLY FITTABLE, the only argument for
+the Laplacian evaporates.
+
+1. DESIGN
+----------
+Re-run the C3 crossover cells WITH the D2 fix stack, changing nothing else:
+    cells to run now:  lap->lap, lap->momi, momi->lap   (momi->momi = D2, reused as-is)
+    protocol per cell: N=10, seeds 100-115 (16 teachers), 9 free parameters, 300 iters,
+                       lr 0.03, g* per form (laplacian 30, momi 100), windows/amps as C3.
+    fix stack:         bounds +-log5 (k +-log50), 13-point mu-scan init per teacher,
+                       R=4 restarts (start 0 = mu-init; 1-3 add N(0,0.25) log-perturbations,
+                       rng seed 1000), winner by final loss. Identical to D2.
+    held-out:          amplitudes (1500, 3000), student-form prediction vs teacher-form truth,
+                       late window, exactly as C3.
+g is excluded from mismatched-cell parameter tables (not the same physical quantity across
+forms), as in C3. IDENTIFIED = median <= 10% AND worst <= 25% over the 16 teachers.
+
+2. THE SWITCH RULE, FIXED NOW
+-------------------------------
+Let L = lap->lap, M = momi->momi (D2), LM = lap->momi (truth laplacian, student momi),
+ML = momi->lap. All with the fix stack. The default coupling SWITCHES to momi iff ALL of:
+
+  S1 FITTABILITY PARITY   M identifies >= (identified(L) - 1) of the 8 shared parameters
+                          AND held-out(M) <= 1.5 x held-out(L).
+  S2 NO EXTRA FRAGILITY   held-out(LM) <= 1.5 x held-out(ML): being wrong by assuming momi
+                          costs no more than being wrong by assuming laplacian. (Without the
+                          fix stack this FAILED: 43.5% vs 48.2% was roughly parity; the rule
+                          requires parity or better, not perfection.)
+  S3 PHYSICS TIE-BREAK    automatically satisfied: the real-data sign result stands. S3 is
+                          listed so the rule is explicit that physics only breaks ties -- it
+                          cannot overrule a fitting deficit (S1) or a robustness deficit (S2).
+
+If S1 holds but S2 fails: VERDICT = SPLIT DEFAULT -- momi for intervention/counterfactual
+work, laplacian retained for pure system-ID -- reported in exactly those words.
+If S1 fails: VERDICT = KEEP LAPLACIAN, and D2's result is recorded as "improved but not
+competitive".
+
+SECONDARY (no switch power, reported): whether momi's structural asset -- breaking the
+c1*c2/c3*c4 degeneracy -- survives the fits (c1-c4 identified count in M vs L); tracking rho
+per parameter per cell; final loss medians.
+
+3. DECLARED LIMITATIONS
+-------------------------
+Same synthetic space as C3: all four teacher forms are our own inventions; nothing here closes
+the gap to real cortex beyond the sign argument. N=10 only. The rule compares matched cells
+for fittability and mismatched cells for robustness; a form that is right for cortex but
+absent from our form set cannot win. If the modality-wall study (running concurrently)
+changes the observable, this decision may deserve revisiting -- the rule governs the default
+for the CURRENT pipeline only.
+
+4. COMPUTE
+-----------
+3 cells x 64 batched restart-fits, sequential, nice 15 under the concurrently running
+modality-wall study; expected ~2-3 h per cell under contention. Script:
+scripts/coupling_decision.py (generalises scripts/momi_findability.py; D2's npz is loaded,
+not re-run). torch seed 0; rng seed 1000 for restart perturbations, as in D2.
