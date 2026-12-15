@@ -30,7 +30,8 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
         iters: int = 200, lr: float = 0.03, window=(100, 400), integer_delays=False,
         grad_warmup_ms: int | None = 200, noise_scale=0.0, n_trials=1, noise_seed=0,
         coupling_mode: str = "laplacian", log=None, log_every=10, truth_z=None,
-        n_fits: int = 1, loss_mode: str = "mse", split: int = 170):
+        n_fits: int = 1, loss_mode: str = "mse", split: int = 170,
+        bounds=None, delay_interp: str = "linear"):
     """Fit log-parameters `names` so the student's EEG matches `target` (S, C, T).
 
     Parameters not in `names` stay at `base` (default nominal). Loss is the MSE of
@@ -53,11 +54,22 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
     base = dict(base or ds.NOMINAL_EFF)
     idx = [ds.PARAM_NAMES.index(n) for n in names]
     shape = (len(names),) if n_fits == 1 else (n_fits, len(names))
-    z_fit = torch.zeros(shape, dtype=torch.float64) if z0 is None else torch.tensor(z0, dtype=torch.float64)
-    assert tuple(z_fit.shape) == shape, f"z0 must be {shape}, got {tuple(z_fit.shape)}"
-    z_fit.requires_grad_(True)
+    z_raw = torch.zeros(shape, dtype=torch.float64) if z0 is None else torch.tensor(z0, dtype=torch.float64)
+    assert tuple(z_raw.shape) == shape, f"z0 must be {shape}, got {tuple(z_raw.shape)}"
+    if bounds is None:
+        z_fit = z_raw                             # unconstrained, the historical behaviour
+    else:
+        # hard box via z = B * tanh(u): the real-data pipeline's FIX 1 (k_scaling attempt 2).
+        # bounds is a per-name array of half-widths B in log units (z in [-B, +B]).
+        bnd = torch.tensor(np.broadcast_to(np.asarray(bounds, float), shape).copy(),
+                           dtype=torch.float64)
+        u_fit = torch.arctanh((z_raw / bnd).clamp(-0.99, 0.99)).clone()
+        u_fit.requires_grad_(True)
+        z_fit = None                              # defined per-iteration below
+    if bounds is None:
+        z_fit.requires_grad_(True)
     S_per = proto.n_cond // n_fits
-    opt = torch.optim.Adam([z_fit], lr=lr)
+    opt = torch.optim.Adam([z_fit if bounds is None else u_fit], lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, iters, eta_min=lr * 0.05)
     y = ds.baseline_correct(torch.tensor(target, dtype=torch.float64))[..., window[0]:window[1]]
     cut = split - window[0]                      # window-relative boundary
@@ -79,6 +91,8 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
     hist_z, hist_loss = [], []
     t0 = time.time()
     for it in range(iters):
+        if bounds is not None:
+            z_fit = bnd * torch.tanh(u_fit)
         z = torch.zeros(shape[:-1] + (len(ds.PARAM_NAMES),), dtype=torch.float64)
         z = z.index_copy(-1, torch.tensor(idx), z_fit)
         theta = ds.theta_from_z(z, base=base)
@@ -87,7 +101,7 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
                      for k, v in theta.items()}
         e = ds.run(theta, net, proto, n_trials=n_trials, noise_seed=noise_seed,
                    noise_scale=noise_scale, integer_delays=integer_delays, grad_warmup_ms=grad_warmup_ms,
-                   coupling_mode=coupling_mode)
+                   coupling_mode=coupling_mode, delay_interp=delay_interp)
         e = ds.baseline_correct(e.mean(1))[..., window[0]:window[1]]
         d = e - y
         parts = (d,) if loss_mode == "mse" else (d[..., :cut], d[..., cut:])
@@ -98,6 +112,8 @@ def fit(target: np.ndarray, net: ds.Net, proto: ds.Protocol, names, z0=None, bas
         opt.step()
         sched.step()
         hist_loss.append(loss.detach().numpy().copy() if n_fits > 1 else float(loss.detach()))
+        if bounds is not None:            # re-read AFTER the step so the history is post-step,
+            z_fit = bnd * torch.tanh(u_fit.detach())   # matching the unbounded path
         hist_z.append(z_fit.detach().numpy().copy())
         if log and (it % log_every == 0 or it == iters - 1):
             if n_fits > 1:

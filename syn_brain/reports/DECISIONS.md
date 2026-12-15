@@ -2221,3 +2221,35 @@ Decisions baked in there, with reasons:
 **Data location FLAG.** The 26 GB cohort lives in
 /home/william/.claude/jobs/39c652e9/tmp/osf_ccep/ -- a temporary jobs directory. It should be
 moved to a stable path before the run (analysis-neutral; the prereg records the same flag).
+
+### 2026-12-15 -- D1: cubic delay interpolation does NOT fix the mu ripple; the 2026-12-11 mechanism attribution is REFUTED
+
+Overnight autonomous run (William offline; standing instruction: study A primary, track D
+parallel, chosen for "what can our tools do and can't do"). Criteria fixed before running
+(scripts/optfix_mu_interp.py): P-A >=10x fewer interior minima along mu with cubic (C1,
+Catmull-Rom) buffer interpolation; P-B argmin at truth.
+
+**Result: FAIL, decisively and informatively.** On the node1v2 two-node system (6 teachers,
+201-point mu grids): linear interpolation gives a median of 48 interior local minima; cubic
+gives 48. Matched teacher/student interpolation (diagnostic rerun, recorded as such): still 48,
+with median prominence 0.15 RELATIVE LOSS -- these are deep, real minima, not float noise --
+and the global minimum exactly at the truth in 6/6 (cubic, matched).
+
+**What this refutes and what it teaches.** The 2026-12-11 claim "the real cause is the 1 ms
+delay buffer read by LINEAR interpolation ... the fix is smoother (cubic) delay interpolation"
+is wrong in its second half: the ripple survives C1 interpolation unchanged. The surviving
+hypothesis is the buffer's TEMPORAL quantisation: hE is written once per ms and the delayed
+input is applied held-per-ms (step_ms computes Ed once per ms), so sweeping mu changes which
+1 ms-quantised sample stream the system is driven by -- a periodicity no read-interpolation can
+smooth. A real fix would need a sub-ms delay buffer (DELAYS_MAX x10 memory) or sub-step
+coupling updates (~10x compute). Neither is justified tonight: the practical mitigation that
+already works is the mu-scan initialisation (within-basin placement) + restarts.
+
+**Code state.** diffsim.run gained delay_interp="cubic" (default "linear", all 9 diffsim tests
+pass unchanged); core/fitting.fit gained optional tanh bounds and delay_interp passthrough
+(defaults preserve historical behaviour; fitting tests pass). The cubic option is kept,
+documented as NOT a fix for the mu ripple.
+
+**For the pitfalls paper (P3):** "we attributed a landscape pathology to interpolation order,
+built the fix, and the fix changed nothing -- the measured periodicity matched the buffer's
+sampling rate, which the interpolation never touched." Few fields publish these; ours should.

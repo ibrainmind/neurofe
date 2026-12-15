@@ -215,7 +215,8 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         noise_scale: float = 1.0, integer_delays: bool = False, step_size: float = 1e-4,
         hidden: int = 10, grad_warmup_ms: int | None = None, state0=None, return_state=False,
         coupling_mode: str = "laplacian", rest_base: dict | None = None, clip_stats: bool = False,
-        selfterm_hold: bool = False, trace_substep: bool = False, dtype=torch.float64):
+        selfterm_hold: bool = False, trace_substep: bool = False, dtype=torch.float64,
+        delay_interp: str = "linear"):
     """Simulate every condition (x n_trials) and return EEG (S, n_trials, C, T).
 
     noise_scale = 0 gives a deterministic run (std_in then has no effect).
@@ -248,6 +249,10 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         raise ValueError("coupling_mode must be 'laplacian', 'non_diffusive', "
                          "'non_diffusive_centred', 'momi' or 'momi_centred', got "
                          f"{coupling_mode!r}")
+    if delay_interp not in ("linear", "cubic"):
+        raise ValueError(f"delay_interp must be 'linear' or 'cubic', got {delay_interp!r}")
+    if delay_interp == "cubic" and integer_delays:
+        raise ValueError("delay_interp='cubic' is meaningless with integer_delays=True")
     S, R, N, C = proto.n_cond, n_trials, net.n, net.c
     B = S * R
     gen = None
@@ -306,6 +311,16 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     else:                                                # per-row mu: already batched
         i0b, i1b = i0, i0 + 1
         frac_t = None if frac is None else frac.transpose(1, 2)
+    if delay_interp == "cubic":
+        # Catmull-Rom over the four neighbouring 1 ms samples. The linear buffer read is
+        # C0 but kinked at every integer-ms crossing, so sweeping mu drags the gradient
+        # across those kinks and ripples the loss landscape (DECISIONS.md 2026-12-11:
+        # 77 interior local minima along mu at 201 grid points, spacing ~1.26 ms of delay).
+        # Catmull-Rom is C1 in the fractional coordinate, which removes the kinks while
+        # passing through the same samples. At the buffer edges the outer point is clamped
+        # to its neighbour, degrading gracefully toward linear there.
+        im1b = (i0b - 1).clamp(min=0)
+        i2b = (i1b + 1).clamp(max=DELAYS_MAX - 1)
 
     ki = torch.tensor(np.repeat(proto.ki, R, axis=0), dtype=dtype).unsqueeze(-1)       # (B, N, 1)
     amp = torch.tensor(np.repeat(proto.amp, R), dtype=dtype).view(B, 1, 1)
@@ -334,7 +349,13 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         if frac is None:
             return Ed0
         Ed1 = torch.gather(hE, 2, i1b).transpose(1, 2)
-        return Ed0 + frac_t * (Ed1 - Ed0)               # frac[i, j] -> Ed[b, j, i]
+        if delay_interp == "linear":
+            return Ed0 + frac_t * (Ed1 - Ed0)           # frac[i, j] -> Ed[b, j, i]
+        p0 = torch.gather(hE, 2, im1b).transpose(1, 2)  # Catmull-Rom: C1 wrt frac
+        p3 = torch.gather(hE, 2, i2b).transpose(1, 2)
+        t = frac_t
+        return 0.5 * (2 * Ed0 + (Ed1 - p0) * t + (2 * p0 - 5 * Ed0 + 4 * Ed1 - p3) * t ** 2
+                      + (3 * Ed0 - p0 - 3 * Ed1 + p3) * t ** 3)
 
     stats = [0.0, 0] if clip_stats else None
     tr_c, tr_E, tracing = [], [], False

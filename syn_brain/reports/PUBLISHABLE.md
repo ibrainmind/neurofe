@@ -1,0 +1,15 @@
+# Publishable results tracker
+
+Running list of results that could become papers, per William's standing instruction
+(2026-12-15): publishing is NOT the priority — biomarkers for PD/AD early detection and
+digital-twin circuit modelling are — but keep track of what could be published along the way.
+One line of status each; details live in DECISIONS.md and the linked artifacts.
+
+| # | candidate paper | status | evidence | missing |
+|---|----------------|--------|----------|---------|
+| P1 | **Cortical coupling is not diffusive** (36 subj, 323 sessions, sign-contradiction + resection-inversion consequence) | science complete, unwritten | DECISIONS 2026-12-13; `scripts/ccep_replicate.py`; `resection_v2.py` | robustness checks, writing. The only perishable item (data is open, anyone can scoop). |
+| P2 | **What stimulation-evoked fitting can reliably measure** (cohort reliability study A) | running 2026-12-15 | `docs/cohort_reliability_prereg.txt`; `scripts/cohort_reliability.py` | results; verdicts O0–O5 |
+| P3 | **Pitfalls of differentiable neural-mass fitting** (sample-and-hold bug, mu-ripple ≠ interpolation (2026-12-15), CRB-vs-backprop gaps, gate-before-report, pseudo-replication) | catalogue accumulating | DECISIONS.md entries incl. 2026-12-15 optfix_mu_interp FAIL | framing + writing |
+| P4 | **Attainability-aware stimulation protocol design** (design tool) | formulated | `paper/design_tool/report.pdf` | phase-1 experiments (adversarial validation, attainability forecasting) |
+| P5 | **State-dependent CCEP gain** as a usable phenomenon (timing/closed-loop) | finding in hand | state-dependence results (part of P1 evidence) | novelty check vs phase-dependent TMS literature; framing |
+| P6 | **Momi-coupling findability** (D2: does the real-data fix stack rescue the information-rich form?) | queued 2026-12-15 | `scripts/momi_findability.py` (pre-stated verdicts) | run + results; either verdict is a finding |
