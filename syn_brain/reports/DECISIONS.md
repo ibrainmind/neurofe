@@ -2253,3 +2253,31 @@ documented as NOT a fix for the mu ripple.
 **For the pitfalls paper (P3):** "we attributed a landscape pathology to interpolation order,
 built the fix, and the fix changed nothing -- the measured periodicity matched the buffer's
 sampling rate, which the interpolation never touched." Few fields publish these; ours should.
+
+### 2026-12-15 -- E-SCOUT: the open CCEP release reaches SUBCORTEX -- hippocampus at scale, and 5 sessions STIMULATE subcortical sites
+
+The release ships per-subject electrode coordinates in MNI152NLin2009aSym (extracted from the
+OSF zips with size verification: scripts/fetch_osf_metadata.sh; labelling:
+scripts/subcortical_contacts.py against fsaverage aseg, scout-grade, 2 mm tolerance,
+MNI152/305 offset accepted as within localisation error).
+
+**RESULT (34/36 subjects had MNI electrode files; 6314 contacts):**
+    385 subcortical contacts in 30 subjects:
+      hippocampus 314 (L 188 / R 126), amygdala 62, putamen 9. No thalamus, no pallidum.
+    249 of 323 sessions RECORD from >=1 subcortical contact  -> cortex->subcortex coupling
+      measurable at scale, with a known cortical input.
+    5 sessions STIMULATE a subcortical pair (hippocampus x2, amygdala x2, putamen x1)
+      -> subcortex->cortex transfer with a KNOWN subcortical input, in hand today.
+
+**WHAT THIS CHANGES.** The Hu briefing's "single largest gap" (no subcortical nodes, nothing
+to validate them on) now has a data path that requires asking no one. Two honest framings:
+ (i) For the PD programme specifically, the reach is LIMBIC, not nigro-striatal: 9 putamen
+     contacts and no thalamus. The PD-critical structures remain out of reach here.
+ (ii) For the AD axis of William's stated goal (PD/AD early detection), hippocampus IS the
+     primary structure, and this dataset offers hundreds of hippocampal contacts recorded
+     during known cortical stimulation plus 2 sessions of direct hippocampal stimulation.
+     Cortico-hippocampal coupling with known input is a concrete, immediately runnable study.
+
+**CAVEATS.** Epilepsy implants target mesial temporal structures because that is where
+seizures are suspected -- the sampled hippocampi are not healthy tissue. Labels are
+atlas-in-MNI, not subject-space segmentations. Bipolar pairs labelled by pair coordinates.

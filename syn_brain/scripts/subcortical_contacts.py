@@ -57,17 +57,12 @@ def main():
                             best = val
         return best, (np.nan if best else None)
 
-    files = sorted(glob.glob(os.path.join(a.meta, "**", "*electrodes.tsv"), recursive=True))
-    log.info("%d electrodes.tsv files", len(files))
+    files = sorted(glob.glob(os.path.join(a.meta, "**", "ieeg", "*space-MNI*electrodes.tsv"),
+                             recursive=True))
+    log.info("%d MNI-space ieeg electrodes.tsv files", len(files))
     hits, skipped, n_contacts = [], [], 0
     for f in files:
         sub = os.path.basename(f).split("_")[0]
-        cs_files = glob.glob(os.path.join(os.path.dirname(f), "*coordsystem.json"))
-        space = ""
-        if cs_files:
-            space = json.load(open(cs_files[0])).get("iEEGCoordinateSystem", "")
-        if "mni" not in space.lower() and "152" not in space and "305" not in space:
-            skipped.append((sub, space or "unknown")); continue
         df = pd.read_csv(f, sep="\t")
         for _, row in df.iterrows():
             try:
