@@ -1,0 +1,217 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}\usepackage{booktabs}\usepackage{amsmath,amssymb}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\usepackage{array}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\definecolor{warnbg}{HTML}{FCF0E8}
+\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+\newenvironment{warnbox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{warnbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}\textbf{Where can this project go from here?}\\[3pt]
+\large A breadth-first map of every direction reachable from the current results}
+\author{syn\_brain study \,\textbar\, branch \code{node1v2\_study}}
+\date{15 December 2026}
+\begin{document}\maketitle\vspace{-0.8cm}
+
+\begin{keybox}
+\textbf{The question this document answers.} Before committing compute to the cohort
+reliability study, William asked for the full option space: for every direction the current
+results support --- including ones not yet on any plan --- what do we have today, what would
+exist at the end, and what could kill it. One page of verdicts first; detail below.
+\end{keybox}
+
+\section*{Verdicts on one page}
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}l p{4.3cm} l l p{2.9cm}@{}}
+\toprule
+dir. & end deliverable & readiness & scale & main risk\\
+\midrule
+\textbf{A} reliability cohort & first real-data evidence $a,k$ are measurements & \textbf{pre-registered} & $\sim$1 week & init circularity\\
+\textbf{B} design tool & protocol-design tool + methods paper & components built & weeks & attainability unforecastable\\
+\textbf{C} coupling paper & publishable empirical finding, now & \textbf{science done} & 2--3 weeks & reviewer generalizability\\
+\textbf{D} search problem & optimiser methods work; unlocks momi re-test & diagnosed & open-ended & no finish line\\
+\textbf{E} subcortex / PD & observability verdict for the prodromal screen & needs anatomy & multi-week & ``not observable''\\
+F/G data asks & decisive $k$-scaling; resection sign test & one email each & --- & data may not exist\\
+\midrule
+\textbf{H1} state-dependent stim. & ``when to stimulate'' method & finding in hand & weeks & novelty claim\\
+\textbf{H2} design-tool demo & what currents would settle $k$-scaling & machinery exists & days & low stakes\\
+\textbf{H3} bridge to Momi 2025 & model-based vs model-free CCEP, co-author paper & data in hand & 1--2 weeks & partial circularity\\
+\textbf{H4} scalp-only product & noninvasive parameter estimation claim & follows from A & inherits A & scalp gate fails\\
+\textbf{H5} pitfalls paper & methods-credibility publication & catalogue exists & 1--2 weeks & modest venue\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{keybox}
+\textbf{The recommendation, in three sentences.} \textbf{A and C are not competitors}: A is
+mostly machine time, C is mostly writing, and both can run in the same two weeks. The real
+fork arrives after them --- \textbf{B (methods product for stimulation labs) versus E
+(neuroscience programme with Hu)} --- and that is a positioning decision, not a technical one.
+Everything else (D, H1--H5) is either a side-channel that runs alongside, or a one-email ask.
+\end{keybox}
+
+\section{The assets everything builds on}
+
+\begin{enumerate}\itemsep2pt
+\item \textbf{A synthetic machinery that works.} Batched differentiable Jansen--Rit
+($\sim$5.6$\times$ throughput), Fisher/CRB with zero-gradient guards, Laplace posteriors,
+montage and partition scoring, and one unambiguous success: 5/5 regions recovered to $0.1\%$
+with one stimulation site per region (\code{scripts/per\_region\_fit.py}).
+\item \textbf{A real-data pipeline that works} (as of Dec 14): bounded parameters +
+data-driven initialisation + convergence gate fits intracranial CCEP at relative loss
+$0.02$--$0.37$ on 9/17 multi-current sites (\code{scripts/k\_scaling.py}).
+\item \textbf{26\,GB of open data in-house} (\code{syn\_brain/data/osf\_ccep/}): 36 subjects,
+323 sessions, \emph{simultaneous} depth sEEG and 185-channel scalp EEG, known stimulation
+currents, electrode coordinates, per-subject MRI.
+\item \textbf{Four empirical laws}, each confirmed more than once:
+(i)~the binding constraint is the \emph{search}, not the information (``identifiable but not
+findable'', three independent confirmations, one on real data);
+(ii)~\emph{ranking} survives model error, values and counterfactuals do not;
+(iii)~identifiability follows the \emph{stimulus field}, not the connectome
+($\sim$1 resolvable region per site);
+(iv)~the robust parameters are the \emph{local} ones, $a$ and $k$.
+\item \textbf{One finished scientific finding}: cortical coupling is not diffusive ---
+contradicted \emph{in sign} in 34--36 of 36 subjects, pre-registered, with the algebraic
+mechanism and its consequence (resection predictions invert, 8/9 vs 9/9).
+\item \textbf{Relationships}: Dr.~Hu's prodromal-PD programme (UCR), Zheng Wang's
+observer--controller framework, Davide Momi's dataset and co-authorship network.
+\end{enumerate}
+
+\section{The directions, one level deep each}
+
+\paragraph{A --- Cohort reliability study (pre-registered 2026-12-15).}
+\emph{Have:} pipeline, data, and \code{docs/cohort\_reliability\_prereg.txt} with thresholds
+fixed. \emph{End state:} the first real-data evidence that fitted $a$ and $k$ behave like
+measurements --- split-half reliable, run-stable, recoverable from simultaneous scalp EEG,
+with the convergence gate shown to predict measurement quality. This is the minimum credential
+for calling any fitted parameter a biomarker candidate, and the empirical anchor that B, E and
+H4 all need. \emph{Risk:} the circularity control may show the init grid, not the fit, carries
+the reliability --- still a finding, but a humbler one. \emph{A clean negative} redirects the
+project to D with real-data justification.
+
+\paragraph{B --- The stimulation-design tool (formulated 2026-12-14).}
+\emph{Have:} every component calculator (Fisher, per-node/per-region bounds, montage scoring,
+effective radius, misspecification crossover); missing the attainability estimator and all
+validation. \emph{End state:} a tool and methods paper --- ``what will your protocol actually
+measure?'' --- whose distinguishing column, attainability, no existing design tool reports.
+Potentially fundable software for TMS/iEEG labs. \emph{Risk:} attainability may not be
+\emph{forecastable} (the formulation itself flags this as the component most likely to fail);
+the honest fallback is a smaller structural-unmeasurability calculator, which the zero-gradient
+result alone already justifies.
+
+\paragraph{C --- The coupling paper: publishable now.}
+\emph{Have:} essentially all results --- the 36-subject sign contradiction, the algebraic
+mechanism (a difference-transmitting coupling is a restoring force), the in-silico resection
+inversion, and the conditioning-versus-correctness trade-off. \emph{End state:} a focused
+empirical paper: \emph{``Cortical coupling is not diffusive: evidence from 323 stimulation
+sessions, and what it means for lesion and stimulation prediction.''} The science is done;
+what remains is robustness checks (saturation, epileptic-tissue selection), alternative
+explanations, and writing. It lands directly on Zheng Wang's normalized-Laplacian drift and on
+Momi's own dataset --- a natural collaboration paper. \emph{Risk:} reviewer-level
+(generalizability beyond epilepsy cohorts); low. The ripest fruit on the tree.
+
+\paragraph{D --- The search problem (the central unsolved issue).}
+\emph{Have:} three demonstrations, diagnosed mechanisms (1\,ms delay-buffer interpolation
+kinks; log-scale offsets the optimiser never travels), and partial fixes (data-driven init,
+bounds, ensembles). Missing: cubic delay interpolation, a principled global-search strategy.
+\emph{End state:} methods work useful to the whole differentiable whole-brain-model field
+(TVB, PyTepFit, neurofe) --- and it \emph{unlocks the momi-coupling re-test}, which could flip
+the project's working coupling recommendation (momi's form carries 9/9 identifiable parameters
+to the Laplacian's 6/9 but is currently unfindable). \emph{Risk:} open-ended; no guaranteed
+finish line. Best run as a standing side-channel, not a headline direction.
+
+\paragraph{E --- Subcortical extension: the strategic Hu/PD direction.}
+\emph{Have:} Fisher machinery that can answer ``is the subcortical state observable from
+cortical EEG?'' \emph{before any data is collected}, plus ABIDE subcortical parcellations
+(Seitzman ROIs, 102 controls). Missing: subcortical nodes --- anatomy, connectivity, sensor
+contribution --- the single largest gap named in the Hu briefing. \emph{End state:} an
+observability verdict for the whole prodromal-screen concept: what cortical EEG can and cannot
+reveal about thalamus and basal ganglia, in Zheng Wang's own observer vocabulary.
+\emph{Risk:} the verdict could be ``not observable passively'' --- strategically valuable to
+know, but it is a programme answer, not a paper on its own. Needs anatomy modelling choices
+from William before any work starts. \emph{Cheap scout first:} check whether any of the 26
+deep contacts in the release sit in subcortical nuclei --- if yes, cortico-subcortical coupling
+is measurable \emph{with a known input}, today, from data in hand.
+
+\paragraph{F/G --- Blocked-on-data asks (emails, not directions).}
+F:~a decisive $k$-scaling needs wide current contrasts (1 vs 5\,mA, $3\times$ the leverage of
+the release's 3-vs-5). G:~the resection sign test against real pre/post-surgical outcomes ---
+our most falsifiable high-stakes prediction: a Laplacian model should predict the \emph{wrong
+direction} of post-surgical change. Both are single requests to Momi; neither is a project
+until data exists.
+
+\section{New topics the current results open}
+
+\paragraph{H1 --- State-dependent stimulation.} The 36-subject result is not only a model
+refutation; it is a usable phenomenon: response gain is predictable from pre-stimulus state.
+That is the ingredient for state-targeted stimulation \emph{timing} --- the ``when'' to the
+design tool's ``where'' --- and connects to the existing closed-loop framework report.
+Data-supported and unclaimed territory; novelty would need a literature check against the
+phase-/state-dependent TMS literature.
+
+\paragraph{H2 --- The design tool demonstrated on our own failure.} Use B's machinery to
+compute which current contrasts \emph{would have} settled the $k$-scaling test. Days of work;
+turns the design-tool pitch from abstract to autobiographical (``this tool would have told us
+not to run that study'').
+
+\paragraph{H3 --- Bridge to Momi 2025.} Our fitted local parameters versus their model-free
+excitability/recurrence gradients: their early/late AUC split (10--50 vs 50--250\,ms) is the
+same local-versus-network decomposition we derived independently. \emph{End state:} a
+validation bridge between model-based and model-free CCEP analysis, and the natural
+co-authored follow-up. \emph{Caveat:} computed from the same waveforms, so partially circular
+--- framed as convergent description, not independent validation.
+
+\paragraph{H4 --- The scalp-only product.} If reliability leg O4 shows $a,k$ survive scalp
+recording, the generalization is ``CCEP-grade parameter estimation, noninvasively'' --- the
+TMS-EEG applicability claim that any scalable clinical use (including nightly-EEG digital
+twins) requires. Not separate work: it falls out of A, then grows into its own study.
+
+\paragraph{H5 --- The pitfalls paper.} A catalogue nobody else has: the sample-and-hold delay
+bug, interpolation-kink local minima, Euler-step instabilities, CRB-good-but-backprop-bad gaps,
+gate-before-report discipline, pseudo-replication corrections. Cheap to write, high service
+value, and it establishes the methodological credibility that C and B then draw on.
+
+\section{Dependencies, and the shape of the decision}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+edge & meaning\\
+\midrule
+A $\rightarrow$ B, E, H4 & real-data anchoring that each needs\\
+D $\rightarrow$ C, B & momi re-test could strengthen the paper and the tool\\
+B $\leftrightarrow$ H2 & the demo motivates the tool; the tool makes the demo trivial\\
+C, H5 & independent of everything; gated only by writing time\\
+E & the destination the others are evidence for\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{warnbox}
+\textbf{What this map deliberately does not do:} rank by excitement. Ranked by \emph{what
+exists at the end per unit of William's attention}, the order is C (paper, science done),
+A (credential, machine time), H2/H5 (cheap compounding), then the B-vs-E fork, with D as a
+permanent background thread. The only truly perishable item is C: the dataset is open, the
+analysis is reproducible by anyone, and the finding is sitting in a decision log rather than
+a manuscript.
+\end{warnbox}
+
+\section*{Pointers}
+\begin{tabular}{ll}
+\toprule
+decision log (full history) & \code{syn\_brain/reports/DECISIONS.md}\\
+reliability pre-registration (A) & \code{syn\_brain/docs/cohort\_reliability\_prereg.txt}\\
+design-tool formulation (B) & \code{syn\_brain/paper/design\_tool/report.pdf}\\
+coupling evidence (C) & \code{scripts/ccep\_replicate.py}, \code{resection\_v2.py}\\
+search-problem diagnostics (D) & DECISIONS.md 2026-11-30, 2026-12-11, 2026-12-14\\
+Hu briefing (E context) & \code{syn\_brain/paper/hu\_meeting/report.pdf}\\
+\bottomrule
+\end{tabular}
+\end{document}

@@ -1,0 +1,212 @@
+PRE-REGISTRATION: are fitted local parameters (a, k) reliable and
+modality-robust measurements on real CCEP data?
+=====================================================================
+
+Written 2026-12-15, BEFORE any cohort-scale fitting. The only real-data fits
+that exist so far are the 36 runs of the k-scaling attempts (17 multi-current
+sites, DECISIONS.md 2026-12-14); nothing else in this document has been run.
+Everything already seen is declared in section 6 and is excluded from
+confirmatory claims.
+
+WHY THIS STUDY. The project's central robustness claims -- (i) a and k are
+carried by the direct local response and survive model error, (ii) ranking is
+the deliverable, not values, (iii) the convergence gate separates usable fits
+from noise -- were all established on synthetic teachers. Our own verification
+list (DECISIONS.md 2026-12-12) ranks test-retest reliability as the cheapest
+and most diagnostic real-data check, and it was blocked only because the
+pipeline could not fit real data. k-scaling attempt 2 unblocked it. This study
+asks, on the full open cohort, whether the fitted local parameters behave like
+MEASUREMENTS at all: stable under resampling, stable across repeat runs, and
+recoverable from a second, independent sensor modality recorded simultaneously.
+
+Data: OSF WSGZP (Momi 2025 release), derivatives/epochs. Local copy at
+  syn_brain/data/osf_ccep/ccepcoreg/derivatives/epochs
+(moved 2026-12-15 from the temporary .claude/jobs download location, before any
+fitting; a same-filesystem rename, bytes untouched, session counts re-verified
+323 ieeg + 323 eeg.)
+
+CENSUS, computed 2026-12-15 before any fitting (scripts count only):
+  323 ieeg sessions / 36 subjects / 298 distinct (subject, stimulated-pair)
+  sites; 323 matched scalp-EEG sessions from the same stimulation events;
+  ~40 trials per session (ieeg), 2-17 sessions per subject (median 9).
+  Repeat-run structure: 22 sites have >=2 runs, of which 19 differ in current
+  and only 3 repeat the SAME current. Same-current test-retest is therefore
+  IMPOSSIBLE as a primary design (n=3), which is why the primary reliability
+  measure below is split-half, with cross-run agreement as a secondary leg.
+
+
+1. THE FROZEN FITTING PIPELINE (no free choices left)
+------------------------------------------------------
+Identical to k-scaling attempt 2 (scripts/k_scaling.py), applied one session
+per row instead of jointly across currents:
+
+  model        single-node Jansen-Rit, core/diffsim.py (pinned to neurofe by
+               tests/test_diffsim.py); no coupling, unit leadfield.
+  target       trial-averaged response at the strongest responding contact,
+               EXCLUDING the stimulated contact; windows RESP 20-250 ms,
+               BASE -50..0 ms, STIM 3-20 ms; bad channels/trials dropped per
+               the release's status flags. The responder channel is chosen
+               ONCE per session from ALL its trials and shared by both halves
+               (declared shared information; it selects a channel, not a
+               parameter value).
+  free params  a, b, c1-c4, k, all free per fit; z = B*tanh(u) bounds:
+               a,b,c1-c4 in 0.2x..5x nominal, k in 1/50..50x nominal.
+  init         per-fit data-driven grid over (a, b) with free polarity,
+               exactly init_shape(); each fit is initialised from ITS OWN
+               target trace (see O2 for the circularity control).
+  loss         per-row relative error mean((sim-y)^2)/mean(y^2); sim and y
+               each normalised to unit r.m.s. per row (scale-free; the
+               unknown contact gain never enters).
+  optimiser    Adam, lr 0.05, cosine schedule, 400 iterations, torch seed 0,
+               float64, noise_scale 0.
+  GATE         a fit is CONVERGED iff final relative loss <= 0.5. Ungated
+               fits contribute to NO outcome except the gate census (O0) and
+               the gate-validity analysis (O5). This is reportability S2,
+               which attempt 1 violated; it will not be violated again.
+
+  exclusions, fixed now: sessions whose responder channel has fewer than 16
+  good trials (so each half has >= 8); the 1 session whose stimulation
+  description does not parse is retained everywhere current is not needed.
+
+  The only permitted deviation is loader/format adaptation, recorded. No
+  window, bound, threshold, loss or optimiser setting may change after any
+  result is seen. If the pipeline fails wholesale (see O0 minimums), the
+  study reports NO USABLE FITS; it does not get re-tuned and re-run under
+  this pre-registration.
+
+
+2. OUTCOMES AND DECISION RULES, FIXED NOW
+------------------------------------------
+Unit of analysis throughout: THE SUBJECT (the ccep_replicate lesson). Any
+correlation is computed WITHIN a subject across its gated sessions, then
+tested ACROSS subjects (Wilcoxon signed-rank, two-sided, alpha 0.05). A
+subject contributes only if it has >= 5 gated sessions for the quantity in
+question. Each leg requires >= 10 contributing subjects, else its verdict is
+NO USABLE COHORT (which is not a verdict on the hypothesis).
+
+O0  GATE CENSUS (descriptive, reported first, no threshold): fraction of 323
+    depth sessions and 323 scalp sessions whose full-session fit converges;
+    loss distributions. This number stands alone: "the pipeline fits X% of
+    real intracranial / scalp CCEP sessions."
+
+O1  SPLIT-HALF RELIABILITY -- PRIMARY. Trials of each session are split
+    interleaved (even/odd index after bad-trial removal; deterministic, no
+    RNG). Each half is fitted independently, INCLUDING its own data-driven
+    init. Per subject: Spearman rho(param_half1, param_half2) across its
+    sessions where BOTH halves pass the gate.
+      RELIABLE(param): median per-subject rho >= 0.6 AND Wilcoxon p < 0.05.
+    PREDICTIONS, the falsifiable core of this study:
+      P1: a and k are each RELIABLE.
+      P2: none of b, c1, c2, c3, c4 is RELIABLE.
+    VERDICT: CONFIRMED = P1 and P2. REFUTED = a or k not RELIABLE.
+    MIXED = P1 holds but some of b, c1-c4 also RELIABLE -- to be reported as
+    "the pipeline is stronger than our account of it", not spun as a pass.
+    SECONDARY (ordering claim): per-subject paired differences
+    rho(a) - rho(x) and rho(k) - rho(x) for each x in {b, c1..c4}, Wilcoxon.
+
+O2  CIRCULARITY CONTROL on O1 (confound check, gates interpretation only).
+    The data-driven init could MANUFACTURE split-half agreement: both halves
+    see nearly the same waveform, so their inits agree before Adam ever runs.
+    Two additional arms on the same halves:
+      (a) init-only: the grid (a, b) values themselves, no fitting. Their
+          per-subject rho is the agreement floor attributable to the init.
+      (b) shared-init: both halves started from the identical full-session
+          init; difference from O1 measures init-driven agreement.
+    Reported alongside O1: rho_fit vs rho_init-only, and Delta vs shared-init.
+    If rho_init-only >= rho_fit for a parameter, the honest statement is
+    "the grid, not the fit, is the reliable measurement" -- a real and
+    useful finding, and it will be stated in exactly those words.
+
+O3  CROSS-RUN STABILITY (between-session leg; n is small and this is
+    declared secondary). Each of the 22 repeat-run sites: every run fitted
+    INDEPENDENTLY (this has never been done -- attempt 2 shared a, b, c1-c4
+    across runs by construction, so cross-run agreement of those parameters
+    has never been observed). Gated runs only.
+    PREDICTIONS:
+      P3: across the 19 different-current pairs, each of a, b, c1-c4 is more
+          stable than k: median |log ratio| smaller than |log k-ratio|
+          (paired Wilcoxon per parameter, p < 0.05) -- tissue does not change
+          between runs minutes apart; the delivered current does.
+      P4: across the 3 same-current pairs (descriptive, n too small to test):
+          |log k-ratio| is comparable to the shared parameters' ratios.
+    Already-seen results restated for context, NOT confirmatory: joint fits
+    gave median beta +2.0, 78% of 9 gated sites positive, p = 0.13.
+
+O4  CROSS-MODALITY VALIDITY -- the leg that bears on noninvasive use. The
+    same stimulation events were recorded simultaneously by depth contacts
+    and 185-channel scalp EEG. Scalp sessions fitted with the identical
+    pipeline (strongest responding scalp channel; no stimulated-contact
+    exclusion, as none exists on scalp). Per subject: Spearman
+    rho(param_depth, param_scalp) across sessions where both modalities'
+    fits pass the gate.
+      TRACKS(param): median per-subject rho >= 0.5 AND Wilcoxon p < 0.05.
+    PREDICTION P5: a and k each TRACK. No prediction is made for b, c1-c4
+    (reported descriptively). If fewer than 10 subjects have >= 5 dual-gated
+    sessions, the verdict is NO USABLE SCALP FITS -- itself an important
+    number for anyone proposing scalp-only versions of this pipeline.
+
+O5  GATE VALIDITY (is the gate measuring what we claim?). Across ALL
+    sessions, gated or not, per subject: Spearman between the full-session
+    final relative loss and the split-half discrepancy |log(p_h1/p_h2)|,
+    for each parameter.
+    PREDICTION P6: positive for a and k (worse loss -> worse agreement),
+    median per-subject rho > 0, Wilcoxon p < 0.05. This is the first
+    real-data test that the convergence gate predicts measurement quality
+    rather than merely waveform fit.
+
+
+3. ANTICIPATED CONFOUNDS, recorded now so they cannot be invoked selectively
+------------------------------------------------------------------------------
+* SNR as a lurking variable. A parameter that merely encodes response
+  amplitude/SNR would be "reliable" (both halves share the site's SNR) and
+  "modality-robust" (big responses are big everywhere) without measuring
+  physiology. Pre-registered secondary for O1 and O4: partial Spearman
+  controlling for the session's response r.m.s. The primary analyses remain
+  unadjusted; if the partial correlation collapses, that is reported as the
+  main caveat, not hidden.
+* Gated-session selection. All reliability claims condition on passing the
+  gate twice (or in two modalities). Pass rates per leg are reported, and
+  whether gating itself correlates with response amplitude.
+* Range restriction from the bounds. Parameters pinned at their tanh bounds
+  carry no rank information; the fraction of gated fits within 1% of a bound
+  is reported per parameter, and a parameter with > 50% at-bound fits is
+  declared NOT INTERPRETABLE regardless of its rho.
+* Bipolar polarity. Polarity is a free per-fit sign, so half/run/modality
+  disagreements in polarity cannot corrupt the magnitude parameters.
+* Epilepsy tissue, as always: every subject is a patient and every contact is
+  placed where pathology is suspected. Nothing here can remove that.
+
+4. COMPUTE PLAN (CLAUDE.md budget rule)
+-----------------------------------------
+Fits required: 323 full + 646 halves + ~969 control-arm halves (O2b shares
+halves with O1) + 323 scalp + ~45 independent runs (O3) ~= 2300 single-node
+fits, batched a few hundred rows per pass; the Euler loop is dispatch-bound,
+and attempt 2 fitted 36 rows in ~7 min, so this is hours, not days. If it
+exceeds ~8 h, the pre-registered fallback is a random subject subsample
+(numpy seed 0) that always retains the 9 subjects contributing repeat runs,
+with the subsample size chosen by the budget and recorded.
+
+5. WHAT A POSITIVE RESULT WOULD AND WOULD NOT ESTABLISH
+---------------------------------------------------------
+WOULD: that on real intracranial data the fitted a and k are stable under
+trial resampling, more stable than the parameters our account says should
+fail, recoverable from scalp recordings of the same events, and that the
+convergence gate predicts measurement quality. That is the minimum standard
+for calling a fitted parameter a candidate biomarker, and no result in this
+project has yet met any part of it on real data.
+
+WOULD NOT: establish clinical meaning (a reliable number can be a reliable
+artifact), validity for PD or any disease, anything about network/coupling
+parameters (single-node fits by design), anything about TMS (this is focal
+electrical stimulation), or absolute parameter values (scale-free fits; k is
+identified through waveform shape, not amplitude -- stated here so nobody
+later reads fitted k as a gain in physical units).
+
+6. ALREADY-SEEN RESULTS, declared
+-----------------------------------
+From the k-scaling attempts (the only prior real-data fitting): the joint
+multi-current fits, their gate outcomes (9/17), median beta +2.0 / 78%
+positive / p 0.13, the data-driven init's shape matches (median |corr| 0.87),
+and sub-01's state-dependence results. Nothing in O1, O2, O4, O5 has been
+computed in any form. O3's independent per-run fits have never been run;
+its restated joint-fit numbers are labelled non-confirmatory above.

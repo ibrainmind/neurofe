@@ -2187,3 +2187,37 @@ this dataset cannot establish the scaling relationship. That is a limitation of 
 current contrasts -- not of cortex, and no longer of the pipeline. A decisive version needs
 sites stimulated across a wide current range; 1 vs 5 mA gives log(5) = 1.61, three times the
 leverage of 3 vs 5.
+
+### 2026-12-15 -- NEXT DIRECTION CHOSEN (William): cohort reliability study; pre-registration written
+
+**The decision.** Reviewed all open threads (design tool, search/optimiser fix, momi re-test,
+subcortical nodes, k-scaling continuation). William approved: scale the attempt-2 pipeline to the
+full OSF cohort and test whether fitted a and k behave like MEASUREMENTS on real data --
+split-half reliable, more stable than b/c1-c4, recoverable from simultaneous scalp EEG, with the
+convergence gate predicting measurement quality. Rationale: it is the cheapest decisive test on
+our own verification list (2026-12-12), it was unblocked two days ago by attempt 2, it needs no
+new data or permission, and it produces the real-data anchoring the design tool's attainability
+column needs -- so it strengthens, rather than competes with, the design-tool track.
+
+**Pre-registration: docs/cohort_reliability_prereg.txt**, written before any cohort fitting.
+Decisions baked in there, with reasons:
+ - Same-current test-retest is IMPOSSIBLE in this release: census (run before any fitting) shows
+   only 3 of 298 sites repeat a current, vs 19 repeating with different currents. Primary
+   reliability is therefore SPLIT-HALF (even/odd trials, both halves gated), with cross-run
+   agreement as a secondary leg on the 22 repeat-run sites.
+ - The k-direction result on the multi-current sites was already SEEN (attempt 2: 78% positive,
+   median beta +2.0), so it cannot be pre-registered as confirmatory. O3 is instead built on
+   something genuinely unseen: INDEPENDENT per-run fits (attempt 2 shared a,b,c1-c4 across runs
+   by construction) and the prediction that tissue parameters are more run-stable than k.
+ - The data-driven init can manufacture split-half agreement (both halves see almost the same
+   waveform). O2 pre-registers the control arms: init-only agreement (the floor) and shared-init
+   fits. If the grid alone is as reliable as the fit, that is the reported conclusion.
+ - New leg with no synthetic precedent: CROSS-MODALITY (O4) -- depth vs simultaneous scalp fits
+   of the same stimulation events, the direct test of whether the local parameters survive the
+   noninvasive modality, which is what the PD/Hu programme actually needs.
+ - SNR confound, at-bound fits, and gated-selection bias are declared in advance with
+   pre-registered checks, so they cannot be invoked selectively after results.
+
+**Data location FLAG.** The 26 GB cohort lives in
+/home/william/.claude/jobs/39c652e9/tmp/osf_ccep/ -- a temporary jobs directory. It should be
+moved to a stable path before the run (analysis-neutral; the prereg records the same flag).
