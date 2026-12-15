@@ -1,0 +1,160 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}\usepackage{booktabs}\usepackage{amsmath,amssymb}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\definecolor{warnbg}{HTML}{FCF0E8}
+\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+\newenvironment{warnbox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{warnbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}\textbf{Cohort reliability study: what the fitted parameters measure on
+real data}\\[3pt]\large 323 CCEP sessions, 36 subjects, pre-registered
+(\code{docs/cohort\_reliability\_prereg.txt})}
+\author{syn\_brain study \,\textbar\, overnight run, William offline}
+\date{15 December 2026}
+\begin{document}\maketitle\vspace{-0.9cm}
+
+\begin{keybox}
+\textbf{Verdicts in five lines.}
+(O0)~The pipeline fits real data at scale: \textbf{92\% of depth and 91\% of scalp sessions}
+pass the convergence gate.
+(O1)~Fitted $a$ is split-half reliable ($\rho\!=\!+0.73$); $k$ falls just short
+($+0.59$ against a 0.6 bar); the pre-registered prediction is \textbf{REFUTED} --- in the
+direction of the pipeline being \emph{broader} than our account (details below).
+(O3)~Across repeat runs of the same site, $a$ varies by $\sim$11\%; $k$ swings
+$\sim$3.5$\times$ and follows the stimulation current in only 54\% of pairs --- \textbf{$a$
+behaves like a measurement; $k$ does not.}
+(O4)~\textbf{Nothing crosses modality}: depth-fit and scalp-fit parameters of the same
+stimulation events correlate at $\rho\approx 0$ for every parameter (262 dual-gated sessions).
+(O5)~The convergence gate predicts measurement quality on real data --- first such validation.
+\end{keybox}
+
+\section{What was run}
+
+The frozen attempt-2 pipeline (bounded $z=B\tanh u$ parameters, per-trace data-driven init
+with free polarity, per-row relative loss, gate at relative loss $\le 0.5$), applied to every
+usable session of the open OSF release: 310 depth sessions (27 excluded for $<16$ trials, 1
+unparsable), each fitted \emph{full} + \emph{even-trial half} + \emph{odd-trial half} (own
+inits) + both halves again from a \emph{shared} full-session init (circularity control), plus
+309 scalp sessions --- 1859 single-node fits in five batched passes, 3.7\,h total. Unit of
+analysis = subject throughout; a subject contributes only with $\ge 5$ gated sessions.
+
+\section{O1--O2: split-half reliability, and who deserves the credit}
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ & $a$ & $b$ & $c_3$ & $k$ & $c_4$ & $c_1$ & $c_2$\\
+\midrule
+median per-subject $\rho$ (28 subj.) & $+0.73$ & $+0.71$ & $+0.63$ & $+0.59$ & $+0.57$ & $+0.52$ & $+0.40$\\
+RELIABLE ($\rho\ge0.6$, $p<.05$) & \textbf{yes} & \textbf{yes} & \textbf{yes} & no & no & no & no\\
+partial $\rho$ given response r.m.s. & $+0.76$ & $+0.70$ & $+0.63$ & $+0.63$ & --- & --- & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{The pre-registered prediction failed honestly.} P1 ($a$ and $k$ reliable)
+missed on $k$ by $0.014$ of $\rho$; P2 (none of $b, c_1$--$c_4$ reliable) failed on $b$ and
+$c_3$. The prereg transplanted a \emph{network}-regime prediction (coupling-borne parameters
+die under misspecification) onto \emph{single-node} fits, where every parameter is local.
+That was a reasoning error, recorded as such in DECISIONS.md. The informative result is the
+ordering ($a$ first by every measure) and $k$'s weakness --- not the labels.
+
+\noindent\textbf{The init grid carries most of $a$'s reliability (O2).} The 84-point
+waveform-shape grid \emph{alone} --- no fitting --- achieves $\rho=+0.68$ against the fit's
+$+0.73$; halves started from a shared init agree at $+0.92$. Per the pre-registration's own
+commitment: \emph{for $a$, the grid is close to being the measurement; the 400-iteration fit
+refines it.} This is actionable: a cheap shape-grid may already be a usable biomarker readout.
+
+\begin{warnbox}
+\textbf{At-bound caveat, checked before reporting.} $a$ sits within 1\% of its \emph{lower}
+bound ($0.2\times$ nominal $=20.2$/s) in 48.9\% of gated fits --- real CCEPs want
+$a\lesssim20$/s, so the attempt-2 box is mis-centred for real cortex. Excluding every session
+where either half touches the bound leaves 9 subjects and $\rho=+0.70$ ($p=0.004$): the
+reliability is \textbf{not} a censoring artifact. But any follow-up must re-centre the bounds
+on the data-driven init, and $a$'s absolute values near the floor should not be interpreted.
+\end{warnbox}
+
+\section{O3: repeat runs of the same site --- $a$ is stable, $k$ is noise}
+
+13 site pairs survived gating with runs at different currents (fitted \emph{independently}
+per run, which the k-scaling attempt-2 design could not measure):
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+median $|\log\text{ratio}|$ across runs & $a$ & $c_2$ & $c_3$ & $c_4$ & $c_1$ & $b$ & $k$\\
+\midrule
+ & \textbf{0.11} & 0.25 & 0.31 & 0.32 & 0.55 & 0.79 & \textbf{1.26}\\
+more stable than $k$ ($p$) & .002 & .002 & .000 & .002 & .003 & .146 & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent $a$ reproduces to $\sim$11\% across runs minutes apart; $k$ swings
+$e^{1.26}\!\approx\!3.5\times$ \emph{and} moves in the current's direction in only 54\% of
+pairs --- a coin flip. Together with attempt 2 (median $\beta=+2.0$, $p=0.13$), the net
+position hardens: \textbf{fitted $k$ on real CCEP does not behave as a stimulus gain}, and
+nothing currently supports it as a real-data biomarker. $a$, by contrast, now has split-half
+reliability, run-stability, SNR-robustness and gate-predictability behind it --- \textbf{the
+first parameter in this project to meet measurement standards on real data.}
+
+\section{O4: the modality wall --- the night's most consequential negative}
+
+Same stimulation events, recorded simultaneously by depth contacts and 185-channel scalp EEG;
+both fitted by the identical pipeline; 262 session pairs dual-gated across 28 subjects:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+median $\rho$(depth, scalp) & $a$: $+0.00$ & $b$: $+0.11$ & $c_1$: $0.00$ & $c_2$: $-0.06$ &
+$c_3$: $-0.11$ & $c_4$: $-0.06$ & $k$: $+0.08$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Scalp fits \emph{converge} (91\%) and fit their waveforms well --- and share
+\textbf{nothing} with the depth fits of the same events. A single-node fit to the strongest
+scalp channel measures something unrelated to the local tissue parameter the depth fit
+measures; presumably the scalp channel sees a volume-conducted mixture in which the stimulated
+region is one contributor among many. \textbf{Consequence:} any TMS--EEG or nightly-EEG use of
+these parameters cannot assume the naive transfer; it needs either explicit unmixing (leadfield
+/ multichannel fitting --- which our network machinery does, and which is testable on this very
+dataset) or independent validation at scalp. \emph{Open question (not pre-registered, so not
+run): scalp's own split-half reliability --- ``internally reliable but measuring something
+else'' vs ``scalp fits are noise''. Cheap to add.}
+
+\section{O5 and O0: the gate works, and the pipeline scales}
+
+Final training loss predicts split-half discrepancy for $a$ ($\rho=+0.21$, $p=0.013$) and $k$
+($+0.26$, $p=8\times10^{-4}$): the first real-data confirmation that the convergence gate
+measures \emph{measurement quality}. With 92\%/91\% of sessions gated at median loss
+$\sim$0.08, the ``our pipeline cannot fit real data'' era (k-scaling attempt 1) is closed.
+
+\section{What this changes, and the morning fork}
+
+\begin{keybox}
+\textbf{For the biomarker goal:} $a$ is the candidate; build on it (regional $a$, within-person
+longitudinal $a$). $k$ is demoted until something explains its run-instability.
+\textbf{For the noninvasive ambition:} the modality wall is now measured, not suspected ---
+and the project's own network/leadfield fitting is the designed answer; this dataset can test
+that answer directly (fit all depth contacts jointly / fit scalp multichannel with a leadfield).
+\textbf{For the toolset:} data-driven initialisation is not merely a fix; it is most of the
+measurement for $a$. The shape-grid itself may be a product.
+\end{keybox}
+
+\section*{Reproducing}
+\begin{tabular}{ll}
+\toprule
+pre-registration & \code{docs/cohort\_reliability\_prereg.txt}\\
+runner + analysis & \code{scripts/cohort\_reliability.py} (\code{--analyse})\\
+cached fits & \code{results/cohort\_reliability/chunk*.npz}, \code{summary.json}\\
+decision log entry & DECISIONS.md 2026-12-15 (STUDY A COMPLETE)\\
+\bottomrule
+\end{tabular}
+\end{document}

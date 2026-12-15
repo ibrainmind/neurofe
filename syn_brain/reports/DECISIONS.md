@@ -2281,3 +2281,73 @@ to validate them on) now has a data path that requires asking no one. Two honest
 **CAVEATS.** Epilepsy implants target mesial temporal structures because that is where
 seizures are suspected -- the sampled hippocampi are not healthy tissue. Labels are
 atlas-in-MNI, not subject-space segmentations. Bipolar pairs labelled by pair coordinates.
+
+### 2026-12-15 -- STUDY A COMPLETE: the pipeline fits 92% of real sessions; `a` behaves like a measurement; k does not; NOTHING crosses modality
+
+Pre-registration docs/cohort_reliability_prereg.txt executed as written: 1859 fits (310 depth
+full / 620 own-init halves / 620 shared-init halves / 309 scalp), 5 batched chunks, 3.7 h.
+All thresholds as pre-registered; one analysis-code bugfix before any results existed
+(NO_USABLE_COHORT vs REFUTED, recorded in git).
+
+**O0 GATE CENSUS -- the pipeline fits real data at scale.** Depth 284/310 (92%), scalp
+282/309 (91%), median relative loss 0.077 / 0.090. The k-scaling pilot's 9/17 was NOT the
+ceiling; with per-session responder selection and data-driven init, intracranial AND scalp
+CCEP sessions fit almost universally.
+
+**O1 SPLIT-HALF: formally REFUTED, actually "everything is moderately reliable".**
+(28 subjects with >=5 dual-gated sessions; RELIABLE = median rho>=0.6 AND p<.05)
+    a +0.732 RELIABLE   b +0.711 RELIABLE   c3 +0.634 RELIABLE
+    c4 +0.571  c1 +0.524  k +0.586 (p 8.8e-06 but under the 0.6 bar)  c2 +0.397
+P1 (a AND k reliable) FAILS on k by 0.014 of rho; P2 (none of b,c1-c4 reliable) FAILS on b
+and c3. **Declared reasoning error in the prereg, recorded rather than reframed:** P1/P2 were
+transplanted from the NETWORK misspecification results, where b,c1-c4 die because their
+information rides the coupling. These are SINGLE-NODE fits: every parameter is local here, so
+there was no principled basis for P2. The informative reading is the ordering (a first) and
+k's weakness, not the pass/fail labels.
+
+**O2 CIRCULARITY -- the init grid carries most of a's reliability.** init-only (la, no
+fitting): rho +0.683 vs fitted +0.732. So ~93% of a's split-half agreement is already in the
+84-point waveform-shape grid; the 400-iteration fit adds the rest. Shared-init halves agree at
++0.915, i.e. the optimiser is strongly start-dependent (converges consistently GIVEN a start).
+Stated as pre-committed: for a, the grid is close to being the measurement; Adam refines it.
+
+**AT-BOUND CAVEAT (adversarial check, done tonight before reporting).** `a` sits within 1% of
+its LOWER bound (0.2x nominal = 20.2/s) in 48.9% of gated fits -- real CCEP wants a ~< 20/s,
+so the attempt-2 box is mis-centred for real data (it should centre on the data-driven init,
+not on nominal). Control run: excluding every session where either half touches the bound
+leaves 9 subjects and median rho +0.700 (p 3.9e-03) -- **a's reliability is not a censoring
+artifact**, but the bound needs re-centring in any follow-up, and halves agree on the
+at-bound state in 84.6% of sessions (concordant censoring exists; it did not drive the result).
+
+**O3 CROSS-RUN (13 gated different-current pairs): `a` is run-stable, k is noise.**
+    med |log ratio| across runs: a 0.107 (~11%) < c2 0.249 < c3 0.312 < c4 0.319 < c1 0.550
+    < b 0.787 << k 1.264 (~3.5x swings). P3 (each shared param more stable than k): PASSES
+    for a, c1-c4 (p<=0.003); b misses (p 0.146).
+    k moves WITH current in only 54% of pairs -- a coin flip. Combined with attempt 2
+    (median beta +2.0 but p 0.13) the honest net position: fitted k on real CCEP does not
+    behave as a stimulus gain; nothing currently supports k as a real-data biomarker.
+
+**O4 CROSS-MODALITY: ZERO, for every parameter.** 262 dual-gated sessions, 28 subjects:
+median per-subject rho(depth, scalp) = +0.000 (a), +0.108 (b), all |rho|<=0.12, no p below
+0.15. Scalp fits converge (91%) and fit well, yet share NOTHING with the depth fits of the
+same stimulation events. The naive noninvasive transfer -- fit the strongest scalp channel
+with a single node -- measures something unrelated to what the depth fit measures. Any
+TMS-EEG or nightly-EEG ambition for these parameters must either model the scalp mixture
+(leadfield, multichannel) or demonstrate validity independently. This is the single most
+decision-relevant negative of the night, and 262 well-fitted session pairs make it precise.
+    (Limitation: scalp split-half reliability was not pre-registered and not fitted, so
+    "scalp is internally reliable but different" vs "scalp fits are noise" is OPEN.)
+
+**O5 GATE VALIDITY: PASS for both a and k** (rho +0.214 p 0.013; +0.261 p 8e-04): final loss
+predicts split-half discrepancy. First real-data validation that the convergence gate measures
+measurement quality, not just waveform fit. The reportability framework's S2 gate earns its
+keep on real data.
+
+**SNR control (pre-registered secondary):** partialling each session's response r.m.s. does
+not reduce reliability (a +0.757, k +0.631 partial vs +0.732/+0.586 raw) -- the reliability is
+not an amplitude/SNR proxy.
+
+**NET.** On real intracranial data: fitted `a` is split-half reliable (+0.73), run-stable
+(11%), SNR-robust, gate-predicted, and survives the at-bound control -- the first parameter in
+this project to meet measurement standards on real data. `k` fails the same standards. No
+parameter survives the depth->scalp modality change under this pipeline.
