@@ -1,0 +1,102 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}\usepackage{booktabs}\usepackage{amsmath,amssymb}
+\usepackage{xcolor}\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\definecolor{boxbg}{HTML}{EEF3F8}\definecolor{warnbg}{HTML}{FCF0E8}
+\newsavebox{\kb}
+\newenvironment{keybox}{\begin{lrbox}{\kb}\begin{minipage}{\dimexpr\linewidth-18pt\relax}}
+ {\end{minipage}\end{lrbox}\par\medskip\noindent\setlength{\fboxsep}{9pt}%
+  \colorbox{boxbg}{\usebox{\kb}}\par\medskip}
+
+\title{\vspace{-1.6cm}\textbf{Overnight run, 15 Dec 2026: four results and the morning
+decision}\\[2pt]\large memo for William's return}
+\author{syn\_brain study}\date{compiled 05:15, 15 December 2026}
+\begin{document}\maketitle\vspace{-0.9cm}
+
+\begin{keybox}
+\textbf{Everything asked for ran to completion.} Study A (primary) finished with every
+pre-registered outcome answered; the parallel tracks produced one refutation (D1), one rescue
+(D2), and one strategic unlock (E-scout). Four committed deliverables, each with its
+DECISIONS.md entry:
+\begin{enumerate}\itemsep1pt
+\item \textbf{A:} fitted $a$ is the first parameter to meet measurement standards on real
+data (split-half $+0.73$, run-to-run $\sim$11\%, SNR-robust, gate-predicted). $k$ fails the
+same standards. \textbf{Nothing crosses from depth to scalp} ($\rho\approx0$, all parameters,
+262 session pairs). Full report: \code{paper/cohort\_reliability/report.pdf}.
+\item \textbf{D1:} cubic delay interpolation does \emph{not} fix the mu ripple --- the
+2026-12-11 mechanism attribution is refuted; the ripple is the buffer's 1\,ms temporal
+quantisation. Mitigation stays: mu-scan init + restarts.
+\item \textbf{D2:} the real-data fix stack (bounds + informed init + restarts) takes
+momi$\to$momi from held-out 30.5\% to \textbf{6.2\%} with $a,k$ at sub-1\% medians ---
+verdict IMPROVED, one parameter short of RESTORED. The physically-defensible coupling is now
+nearly as fittable as the Laplacian.
+\item \textbf{E-scout:} the open release reaches \textbf{subcortex}: 385 contacts in 30
+subjects (hippocampus 314, amygdala 62, putamen 9), 249/323 sessions record subcortically
+during known cortical stimulation, and \textbf{5 sessions stimulate subcortical sites
+directly}. Limbic, not nigro-striatal: strong for the AD axis, limited for PD proper.
+\end{enumerate}
+\end{keybox}
+
+\section{The one-table summary}
+
+\begin{center}\small
+\begin{tabular}{@{}lp{5.2cm}p{5.6cm}@{}}
+\toprule
+track & verdict & consequence\\
+\midrule
+A / O0 & 92\% depth, 91\% scalp sessions fit & ``pipeline can't fit real data'' era closed\\
+A / O1--O2 & $a$ reliable $+0.73$; init grid alone $+0.68$ & $a$ = biomarker candidate; the
+\emph{shape grid} is nearly the measurement\\
+A / O3 & $a$ stable 11\% across runs; $k$ swings 3.5$\times$, follows current 54\% & $k$
+demoted as a biomarker\\
+A / O4 & depth$\leftrightarrow$scalp $\rho\approx0$, every param & naive noninvasive transfer
+is dead; leadfield/multichannel fitting is the designed answer, testable on this dataset\\
+A / O5 & loss gate predicts measurement quality & reportability S2 validated on real data\\
+D1 & cubic interp: FAIL (48 minima either way) & ripple = 1 ms buffer quantisation; pitfalls
+paper material\\
+D2 & IMPROVED: held-out 30.5\%$\to$6.2\% & coupling default (Laplacian) now challengeable;
+crossover re-run is the decider\\
+E & 385 subcortical contacts, 5 subcortical stim sessions & cortico-hippocampal coupling with
+known input, runnable today\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{The decision for this morning}
+
+Three follow-ups compete for the next run; all are ready to launch:
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{Break the modality wall} (serves the noninvasive/biomarker goal most directly).
+Fit the scalp data \emph{properly} --- multichannel with a leadfield (our network machinery) ---
+and test whether depth-fit parameters are then recovered from scalp. Also the cheap missing
+control: scalp split-half reliability. This dataset is the ideal testbed: 262 dual-gated
+session pairs with ground truth from depth.
+\item \textbf{Flip or confirm the coupling default} (serves the digital-twin goal). Re-run the
+full C3 crossover with the fix stack in every cell. If momi ties on fittability while winning
+on information and physical sign, the project's working coupling changes --- which also
+re-opens the resection-prediction question with the right-signed form.
+\item \textbf{Cortico-hippocampal coupling with known input} (serves the AD axis and the Hu
+programme). Use the 5 subcortical-stimulation sessions + 249 subcortically-recorded sessions
+to measure the cortex$\leftrightarrow$hippocampus transfer directly --- the first
+cortico-subcortical data this project has touched.
+\end{enumerate}
+
+\noindent My ordering, given your two standards (toolset understanding; biomarker/digital-twin
+goal): \textbf{1 first} (it converts the night's biggest negative into the next capability and
+directly gates every noninvasive ambition), 2 second, 3 as the opening of the subcortex
+programme once 1--2 settle the modelling defaults it would inherit.
+
+\section*{Pointers}
+\begin{tabular}{ll}
+\toprule
+study A report & \code{paper/cohort\_reliability/report.pdf}\\
+decision log (4 new entries) & \code{reports/DECISIONS.md}, 2026-12-15\\
+publishable tracker & \code{reports/PUBLISHABLE.md} (P1--P7)\\
+D2 numbers & \code{results/node1v2/momi\_findability.npz}\\
+subcortical labels & \code{results/subcortex/contact\_labels.npz}\\
+raw zips kept (24\,GB) & \code{syn\_brain/data/osf\_ccep/zips/} --- delete or keep, your call\\
+\bottomrule
+\end{tabular}
+\end{document}

@@ -2351,3 +2351,34 @@ not an amplitude/SNR proxy.
 (11%), SNR-robust, gate-predicted, and survives the at-bound control -- the first parameter in
 this project to meet measurement standards on real data. `k` fails the same standards. No
 parameter survives the depth->scalp modality change under this pipeline.
+
+### 2026-12-15 -- D2: the fix stack largely RESCUES the momi coupling -- verdict IMPROVED, one parameter short of RESTORED
+
+Pre-stated verdicts in scripts/momi_findability.py; protocol identical to the C3 momi->momi
+cell (N=10, 16 teachers, 9 free params, g*=100, 300 iters) plus the real-data fix stack:
+bounds +-log5, 13-point mu-scan init, 4 restarts with winner-by-final-loss.
+
+**RESULT vs the 2026-12-11 baseline (1 identified, held-out 30.5%, loss 4.0e-03):**
+    a  med 0.3% worst 13.3%  IDENTIFIED      k  med 0.1% worst 20.5%  IDENTIFIED
+    mu med 0.4% (worst 77.7%)   c3 med 6.9% (worst 391%)   b med 8.3% (worst 85%)
+    held-out median 6.23%  (5x better; RESTORED bar of <=8% PASSES)
+    final loss median 1.15e-04 (35x better)
+    VERDICT: IMPROVED (2 identified; RESTORED needed 3)
+Restart winners were spread over all 4 starts (0,1,2,3 all appear) -- the restarts do real
+work; the stragglers blocking mu/c3/b from IDENTIFIED are the familiar per-teacher worst-case
+mode, which more restarts would plausibly convert (R=4 was the pre-stated budget; not raised
+after seeing results). Noted: the mu-scan median |z_mu0|=0.69 sits at the scan's lower edge,
+so for many teachers the scan picked the boundary -- a wider scan is a cheap improvement.
+
+**WHAT THIS CHANGES.** The coupling trade no longer looks like "information-rich but
+unfittable": with the same tricks that fixed real-data fitting, momi->momi reaches held-out
+6.2%, within 1.5x of the Laplacian's matched 4.1%, and resolves a and k to sub-1% medians.
+The 2026-12-11 "keep the Laplacian for fitting" default is now genuinely challengeable, and
+the stakes are the resection sign inversion: the physically-defensible form is nearly as
+fittable as the convenient one. NEXT (not run tonight): the full C3 crossover re-run with the
+fix stack in every cell -- if momi still wins information and now ties on fittability, the
+working default should flip.
+
+**For the toolset question (William's standard 1):** three independent demonstrations tonight
+that the binding constraint is the SEARCH and that the search is fixable by initialisation +
+bounds + restarts -- not by smoother gradients (D1's refutation) and not by more iterations.
