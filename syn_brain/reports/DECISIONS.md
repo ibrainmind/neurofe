@@ -2382,3 +2382,32 @@ working default should flip.
 **For the toolset question (William's standard 1):** three independent demonstrations tonight
 that the binding constraint is the SEARCH and that the search is fixable by initialisation +
 bounds + restarts -- not by smoother gradients (D1's refutation) and not by more iterations.
+
+### 2026-12-15 -- S0 OF THE SUBCORTEX PATH: the cortico-hippocampal edge is NON-DIFFUSIVE too, and hippocampus is highly reachable
+
+Pre-registration docs/hippocampal_edge_prereg.txt executed as written (frozen ccep_replicate
+processing, receivers restricted to scout-labelled hippocampal contacts, the 5
+subcortical-stimulation sessions excluded from the primary).
+
+**PRIMARY: median per-subject partial rho +0.075, 15/20 subjects positive, p = 4.8e-04.**
+Verdict by the pre-registered rule: NON-DIFFUSIVE GAIN AT THE CORTICO-HIPPOCAMPAL EDGE --
+the same sign as cortex (+0.174, 36/36). No hybrid coupling is indicated; whatever form the
+coupling decision study selects tonight applies to the cortico-subcortical edge as well.
+Noted descriptively: the hippocampal effect is ~2.3x weaker than the cortical one -- could be
+sclerotic tissue, deeper noise floor, or a genuinely weaker state dependence; not adjudicated.
+
+**REACHABILITY -- the feasibility number for the whole programme: 72%** (146/203
+cortical-stimulation sessions with hippocampal contacts have >= 1 hippocampal responder), and
+the responding hippocampal contacts are as loud as cortical responders (amplitude ratio 0.96
+-- NOT attenuated). Cortico-hippocampal transfer is not a weak second-order effect in this
+data; it is a first-class signal. The S2 gate condition (>= 20%) is passed by 3.6x.
+
+**Amygdala (2 subjects) and putamen (1) underpowered, as the prereg anticipated.** The five
+reverse-edge (subcortical stimulation) sessions are catalogued: hippocampus x2 (sub-08,
+sub-34), amygdala x2, putamen x1 -- reserved for S3 as prediction checks, never fitted.
+
+**What this changes.** S1 (synthetic observability of a hidden hippocampal node) can proceed
+with a single coupling form and an empirically-backed expectation that the edge carries
+usable signal. For the Hu briefing: "is the subcortical state observable from cortical
+measurements?" now has a measured precondition -- the edge is strong, bidirectionally sampled,
+and behaves like the cortical coupling.
