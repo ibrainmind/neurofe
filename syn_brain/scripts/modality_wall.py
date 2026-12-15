@@ -88,9 +88,10 @@ def build_leadfields(log):
         src = mne.setup_volume_source_space(pos={"rr": rr, "nn": nn}, sphere_units="m")
         fwd = mne.make_forward_solution(info, trans=None, src=src, bem=sphere,
                                         eeg=True, meg=False)
+        L3 = fwd["sol"]["data"].copy()                     # (C, 3*200) free orientation
         fwd = mne.convert_forward_solution(fwd, force_fixed=True)
         L = fwd["sol"]["data"]                             # (C, 200)
-        np.savez_compressed(f_out, L=L, ch=np.array(info["ch_names"]),
+        np.savez_compressed(f_out, L=L, L3=L3, ch=np.array(info["ch_names"]),
                             affine_residual_mm=res, stim_names=np.array(common))
         log.info("%s: leadfield %s, affine residual %.3f mm", sub, L.shape, res)
 
@@ -109,7 +110,7 @@ def stim_mni(subdir, site):
     return xyz if np.isfinite(xyz).all() else None
 
 
-def build_rows(log, which, gated_full=None):
+def build_rows(log, which, gated_full=None, attempt2=False):
     """Assemble fit rows. which='full' -> one row per usable session;
     'halves' -> h1+h2 rows for sessions in gated_full."""
     import pandas as pd
@@ -156,8 +157,16 @@ def build_rows(log, which, gated_full=None):
         keep = [i for i, n in enumerate(ep.ch_names) if n in name_to_row]
         if len(keep) < 32:
             skipped[ses] = "few_channels"; continue
-        L = lf["L"][[name_to_row[ep.ch_names[i]] for i in keep]][:, nodes]   # (C_s, 10)
-        L = L - L.mean(0, keepdims=True)                   # common average reference
+        rows_keep = [name_to_row[ep.ch_names[i]] for i in keep]
+        if attempt2:
+            if "L3" not in lf.files:
+                skipped[ses] = "no_L3"; continue
+            cols = np.stack([lf["L3"][:, 3 * n:3 * n + 3] for n in nodes], 1)  # (C,10,3)
+            L = cols[rows_keep]
+            L = L - L.mean(0, keepdims=True)               # common average reference
+        else:
+            L = lf["L"][rows_keep][:, nodes]               # (C_s, 10)
+            L = L - L.mean(0, keepdims=True)
         X = dd[:, keep, :][:, :, w(*RESP)]                 # (trials, C_s, 230)
         X = X - X.mean(1, keepdims=True)                   # average reference the data too
         arms = [("full", X)] if which == "full" else [("h1", X[0::2]), ("h2", X[1::2])]
@@ -173,9 +182,10 @@ def build_rows(log, which, gated_full=None):
             c_m, la_m, lb_m, _ = init_from_grid(-tr, grid, sims)
             sign = 1.0 if c_p >= c_m else -1.0
             corr, la, lb = (c_p, la_p, lb_p) if sign > 0 else (c_m, la_m, lb_m)
+            y_sign = 1.0 if attempt2 else sign     # attempt 2: orientations absorb signs
             rows.append(dict(sub=sub, ses=ses, arm=arm, site=site, p_star=p_star,
                              nodes=nodes, w=w_sub, dist=d_sub, L=L,
-                             y=(sign * Y) / fro, n_trials=len(Xa), rms=fro,
+                             y=(y_sign * Y) / fro, n_trials=len(Xa), rms=fro,
                              init_corr=corr, la=la, lb=lb, sign=sign))
     log.info("%s rows: %d   skipped: %d %s", which, len(rows), len(skipped),
              list(skipped.items())[:5])
@@ -183,19 +193,31 @@ def build_rows(log, which, gated_full=None):
 
 
 # ------------------------------------------------------------------ batched fit
-def fit_chunk(rows, log, tag):
+def fit_chunk(rows, log, tag, attempt2=False):
     torch.manual_seed(0)
     B = len(rows)
     N = N_SUB
     Cmax = max(r["L"].shape[0] for r in rows)
-    Lp = np.zeros((B, Cmax, N)); mask = np.zeros((B, Cmax))
-    Y = np.zeros((B, Cmax, L_WIN))
     ki = np.zeros((B, N)); ki[:, 0] = 1.0                 # node 0 of each subnet is p*
-    for i, r in enumerate(rows):
-        c = r["L"].shape[0]
-        Lp[i, :c] = r["L"]; mask[i, :c] = 1.0; Y[i, :c] = r["y"][:, :L_WIN]
-    LpT = torch.tensor(Lp); maskT = torch.tensor(mask)[:, :, None]
-    yT = torch.tensor(Y)
+    if attempt2:
+        # variable projection: per-node orientation gains o (N*3) solved in closed form.
+        # Precompute per row: GG[(nd),(me)] = sum_c G[c,n,d] G[c,m,e]  (30, 30)
+        #                     Gy[(nd), t]  = sum_c G[c,n,d] y[c, t]    (30, T)
+        GG = np.zeros((B, 3 * N, 3 * N)); Gy = np.zeros((B, 3 * N, L_WIN)); yy = np.zeros(B)
+        for i, r in enumerate(rows):
+            G = r["L"].reshape(r["L"].shape[0], 3 * N)     # (C, 30), node-major triples
+            y = r["y"][:, :L_WIN]
+            GG[i] = G.T @ G; Gy[i] = G.T @ y; yy[i] = (y ** 2).sum()
+        GGT = torch.tensor(GG); GyT = torch.tensor(Gy); yyT = torch.tensor(yy)
+        LpT = maskT = yT = None
+    else:
+        Lp = np.zeros((B, Cmax, N)); mask = np.zeros((B, Cmax))
+        Y = np.zeros((B, Cmax, L_WIN))
+        for i, r in enumerate(rows):
+            c = r["L"].shape[0]
+            Lp[i, :c] = r["L"]; mask[i, :c] = 1.0; Y[i, :c] = r["y"][:, :L_WIN]
+        LpT = torch.tensor(Lp); maskT = torch.tensor(mask)[:, :, None]
+        yT = torch.tensor(Y)
     wB = torch.stack([torch.tensor(r["w"], dtype=torch.float64) for r in rows])
     dB = torch.stack([torch.tensor(r["dist"], dtype=torch.float64) for r in rows])
     # NOTE: each row's subnet is ordered [p*, neighbours...], so a shared identity leadfield
@@ -220,15 +242,28 @@ def fit_chunk(rows, log, tag):
         for jn, p_ in enumerate(NAMES9):
             th[p_] = ds.NOMINAL_EFF[p_] * torch.exp(z[:, jn])
         e = ds.run(th, net, proto, noise_scale=0.0, grad_warmup_ms=GRADW)
-        nodes_sig = e.mean(1)[:, :, SL][:, :, :L_WIN]      # (B, N, T)
+        nodes_sig = ds.baseline_correct(e.mean(1))[:, :, SL][:, :, :L_WIN]   # (B, N, T)
         if nodes_sig.shape[-1] < L_WIN:
             nodes_sig = torch.nn.functional.pad(nodes_sig, (0, L_WIN - nodes_sig.shape[-1]))
-        sim = torch.bmm(LpT, nodes_sig)                    # (B, Cmax, T)
-        sim = sim - sim.mean(-1, keepdim=True)             # per-channel baseline (offsets)
-        sim = sim * maskT
-        nrm = (sim ** 2).sum((1, 2)) / maskT.sum((1, 2)).squeeze(-1).clamp(min=1) / L_WIN
-        sim = sim / nrm.sqrt().clamp(min=1e-12)[:, None, None]
-        loss_row = ((sim - yT) ** 2 * maskT).sum((1, 2)) / ((yT ** 2) * maskT).sum((1, 2)).clamp(min=1e-30)
+        if attempt2:
+            s_ = nodes_sig                                  # (B, N, T)
+            SS = torch.bmm(s_, s_.transpose(1, 2))          # (B, N, N)
+            SSe = SS.repeat_interleave(3, 1).repeat_interleave(3, 2)
+            AtA = GGT * SSe                                 # (B, 30, 30)
+            s_e = s_.repeat_interleave(3, 1)                # (B, 30, T)
+            Aty = (GyT * s_e).sum(-1)                       # (B, 30)
+            lam = 1e-6 * torch.diagonal(AtA, dim1=1, dim2=2).sum(-1) / (3 * N)
+            AtA = AtA + lam[:, None, None] * torch.eye(3 * N, dtype=torch.float64)
+            o = torch.linalg.solve(AtA, Aty.unsqueeze(-1)).squeeze(-1)          # (B, 30)
+            quad = (o * torch.bmm(AtA, o.unsqueeze(-1)).squeeze(-1)).sum(-1)
+            loss_row = ((yyT - 2 * (o * Aty).sum(-1) + quad) / yyT).clamp(min=0)
+        else:
+            sim = torch.bmm(LpT, nodes_sig)                # (B, Cmax, T)
+            sim = sim - sim.mean(-1, keepdim=True)         # per-channel baseline (offsets)
+            sim = sim * maskT
+            nrm = (sim ** 2).sum((1, 2)) / maskT.sum((1, 2)).squeeze(-1).clamp(min=1) / L_WIN
+            sim = sim / nrm.sqrt().clamp(min=1e-12)[:, None, None]
+            loss_row = ((sim - yT) ** 2 * maskT).sum((1, 2)) / ((yT ** 2) * maskT).sum((1, 2)).clamp(min=1e-30)
         loss = loss_row.sum()
         opt.zero_grad(); loss.backward(); opt.step(); sched.step()
         if it % 50 == 0 or it == ITERS - 1:
@@ -241,16 +276,17 @@ def fit_chunk(rows, log, tag):
     return fitted, loss_row.detach().numpy(), atb
 
 
-def run_stage(which, log, limit=0):
+def run_stage(which, log, limit=0, attempt2=False):
     OUT.mkdir(parents=True, exist_ok=True)
+    pre = "2" if attempt2 else ""
     gated_full = None
     if which == "halves":
         gated_full = set()
-        for f in sorted(glob.glob(str(OUT / "full_chunk*.npz"))):
+        for f in sorted(glob.glob(str(OUT / f"full{pre}_chunk*.npz"))):
             z = np.load(f, allow_pickle=False)
             gated_full.update(z["ses"][z["loss"] <= GATE])
         log.info("halves stage: %d gated full sessions", len(gated_full))
-    rows = build_rows(log, which, gated_full)
+    rows = build_rows(log, which, gated_full, attempt2=attempt2)
     if limit:
         rows = rows[:limit]
         log.info("SMOKE: truncated to %d rows", len(rows))
@@ -258,12 +294,12 @@ def run_stage(which, log, limit=0):
             "init_corr", "la", "lb", "sign")
     for c0 in range(0, len(rows), CHUNK):
         ci = c0 // CHUNK
-        fo = OUT / f"{which}_chunk{ci:03d}.npz"
+        fo = OUT / f"{which}{pre}_chunk{ci:03d}.npz"
         if fo.exists():
             log.info("%s chunk %d exists, skipping", which, ci); continue
         chunk = rows[c0:c0 + CHUNK]
-        log.info("%s chunk %d: %d rows", which, ci, len(chunk))
-        fitted, losses, atb = fit_chunk(chunk, log, f"{which[:1]}{ci}")
+        log.info("%s%s chunk %d: %d rows", which, pre, ci, len(chunk))
+        fitted, losses, atb = fit_chunk(chunk, log, f"{which[:1]}{pre}{ci}", attempt2=attempt2)
         np.savez_compressed(fo, loss=losses, at_bound=atb,
                             **{p_: fitted[p_] for p_ in NAMES9},
                             **{m: np.array([r[m] for r in chunk]) for m in meta})
@@ -313,9 +349,10 @@ def summar(rhos, name, log, thr):
                 passes=bool(np.median(v) >= thr and p < 0.05))
 
 
-def analyse(log):
-    mw = load_npz("full_chunk*.npz", OUT)
-    hv = load_npz("halves_chunk*.npz", OUT)
+def analyse(log, attempt2=False):
+    pre = "2" if attempt2 else ""
+    mw = load_npz(f"full{pre}_chunk*.npz", OUT)
+    hv = load_npz(f"halves{pre}_chunk*.npz", OUT)
     dp = load_npz("chunk*.npz", COHORT)
     res = {}
     g_mw = mw["loss"] <= GATE
@@ -381,8 +418,9 @@ def analyse(log):
         fr = float(atb[:, jn].mean())
         if fr > 0.5:
             log.info("  WARNING %s at bound in %.0f%% of gated fits", p_, 100 * fr)
-    (OUT / "summary.json").write_text(json.dumps(res, indent=1, default=str))
-    log.info("summary written: %s", OUT / "summary.json")
+    f_sum = OUT / ("summary_attempt2.json" if attempt2 else "summary.json")
+    f_sum.write_text(json.dumps(res, indent=1, default=str))
+    log.info("summary written: %s", f_sum)
 
 
 def main():
@@ -391,6 +429,7 @@ def main():
                     choices=["leadfields", "full", "halves", "analyse"])
     ap.add_argument("--iters", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--attempt2", action="store_true")
     a = ap.parse_args()
     global ITERS
     if a.iters:
@@ -399,9 +438,9 @@ def main():
     if a.stage == "leadfields":
         build_leadfields(log)
     elif a.stage == "analyse":
-        analyse(log)
+        analyse(log, attempt2=a.attempt2)
     else:
-        run_stage(a.stage, log, limit=a.limit)
+        run_stage(a.stage, log, limit=a.limit, attempt2=a.attempt2)
 
 
 if __name__ == "__main__":
