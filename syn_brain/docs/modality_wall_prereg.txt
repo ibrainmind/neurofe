@@ -146,3 +146,26 @@ baseline), the sub-01 leadfield smoke test above (built to verify the pipeline
 runs; its leadfield is used unchanged), and D2. No multichannel scalp fit has
 been run on any session. Compute estimate ~4-5 h fitting + ~15 min leadfields;
 fallback under the 8 h budget rule: random subject subsample (numpy seed 0).
+
+
+ATTEMPT 2 ADDENDUM (written 2026-12-15 ~15:00, after attempt 1's gate census -- 0/309 -- was
+seen, and BEFORE any attempt-2 fitting)
+------------------------------------------------------------------------------
+Attempt 1 failed wholesale at the gate (mean relative loss plateau ~1.36; cosine alignment
+~0.32). The pre-declared prime suspect is the FIXED RADIAL ORIENTATION assumption: orientation
+errors regionally flip channel polarities, and no parameter in the fit can repair a
+sign-scrambled topography. Attempt 2 changes exactly ONE thing:
+
+  FIX O  free per-node dipole orientation as a CLOSED-FORM nuisance (variable projection):
+         the leadfield keeps all 3 gain columns per source; at every iteration, given the
+         simulated node time courses, the per-node orientation/gain vectors are solved by
+         linear least squares against the data (differentiable lstsq), so the nonlinear
+         search still only sees the 9 dynamical parameters. This is the standard treatment
+         of unknown dipole orientation, and it subsumes the global sign hack of attempt 1.
+
+Everything else -- windows, gate 0.5, outcomes M0-M4, thresholds, the depth ground truth,
+subject-level analysis -- is UNCHANGED. Attempt 2 is reported as attempt 2, never pooled with
+attempt 1. Declared risk: the orientation LS gives the scalp fit ~3 linear degrees of freedom
+per node (36 total), raising overfitting pressure; the split-half leg (M3) is therefore the
+load-bearing control, and a HIGH gate rate with LOW split-half reliability will be read as
+overfitting, in exactly those words.

@@ -2411,3 +2411,30 @@ with a single coupling form and an empirically-backed expectation that the edge 
 usable signal. For the Hu briefing: "is the subcortical state observable from cortical
 measurements?" now has a measured precondition -- the edge is strong, bidirectionally sampled,
 and behaves like the cortical coupling.
+
+### 2026-12-15 -- MODALITY WALL ATTEMPT 1: wholesale gate failure (0/309), prime suspect the radial-orientation assumption
+
+Pre-registered run executed as written. M0: 0 of 309 multichannel scalp fits reached the 0.5
+gate; losses plateaued at ~1.36, i.e. cosine alignment ~0.32 between simulated and observed
+multichannel patterns. By the pre-registered M0 rule the verdict is NO USABLE FITS -- a
+statement about the search/model, NOT about scalp physics. M1-M4 are all NO USABLE COHORT.
+
+**Diagnosis (recorded with the attempt-2 addendum, written before any attempt-2 fitting).**
+The fit had to reproduce topography AND waveform jointly through a sphere leadfield with
+FIXED RADIAL dipole orientations. Real sources are not radial dipoles at parcel centroids;
+orientation errors regionally flip channel polarities, and no dynamical parameter can repair
+a sign-scrambled topography -- the single-channel depth fits never faced this, which is why
+study A gated at 92% while this gated at 0%. A ~0.32 alignment ceiling is consistent with
+that mechanism. One analysis-code crash on the zero-gated edge case was fixed after results
+(empty-index handling only; no threshold touched).
+
+**ATTEMPT 2 (addendum in docs/modality_wall_prereg.txt): one change** -- per-node dipole
+orientation becomes a closed-form nuisance via variable projection (the leadfield keeps all 3
+gain columns per source; given the simulated node time courses, per-node orientation vectors
+are solved by linear least squares inside every iteration, and the loss is evaluated in its
+closed form y.y - 2 o.Aty + o'AtA o, so the nonlinear search still sees only the 9 dynamical
+parameters). Declared consequence: the orientation gains absorb per-node amplitudes, so k and
+relative node gains become shape-identified only; a is the target and is shape-borne. Declared
+risk: ~30 linear nuisance DOF per session raises overfitting pressure, so M3 (split-half) is
+the load-bearing control -- high gate rate + low split-half reliability will be read as
+overfitting, in those words.

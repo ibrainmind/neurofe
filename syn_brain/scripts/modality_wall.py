@@ -333,7 +333,8 @@ def analyse(log):
     m_idx = {str(s): i for i, s in enumerate(mw["ses"]) if g_mw[i]}
     common = sorted(set(d_idx) & set(m_idx))
     log.info("sessions dual-gated (depth full + scalp multi): %d", len(common))
-    jD = np.array([d_idx[s] for s in common]); jM = np.array([m_idx[s] for s in common])
+    jD = np.array([d_idx[s] for s in common], dtype=int)
+    jM = np.array([m_idx[s] for s in common], dtype=int)
     allm = np.ones(len(common), bool)
     subs = mw["sub"][jM]
     for p_, thr, name in (("a", 0.5, "M1 a depth-vs-scalpMulti"),
@@ -373,7 +374,7 @@ def analyse(log):
     log.info("VERDICT (rules fixed in prereg): %s", verdict)
     res["verdict"] = verdict
     # M4 mechanism: does the fit use the network? report fitted g distribution
-    gq = np.percentile(mw["g"][g_mw], [10, 50, 90])
+    gq = (np.percentile(mw["g"][g_mw], [10, 50, 90]) if g_mw.any() else [np.nan] * 3)
     log.info("M4 fitted g p10/50/90: %.1f %.1f %.1f (g*=30, bounds 6..150)", *gq)
     atb = mw["at_bound"][g_mw]
     for jn, p_ in enumerate(NAMES9):
