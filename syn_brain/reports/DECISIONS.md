@@ -2479,3 +2479,33 @@ exist and work. buffer_rate stays as an integration-accuracy knob (default 1).
 **For the pitfalls paper (P3):** a complete arc in one day -- two plausible "fixes" built,
 tested, and refuted; the artifact reattributed from implementation to the estimation problem
 itself. Few cleaner demonstrations exist of why mechanism claims need the direct experiment.
+
+### 2026-12-15 -- COUPLING DECISION: KEEP LAPLACIAN as the system-ID vehicle; the characterisation William asked for
+
+All four fix-stack cells now exist (L and the two mismatched cells run tonight; M = D2):
+    L  lap->lap    4 identified (a, b, mu, k)   held-out  2.21%   loss 3.4e-05
+    M  momi->momi  2 identified (a, k)          held-out  6.23%   loss 1.15e-04
+    LM lap->momi   2 identified (a, k)          held-out 48.13%
+    ML momi->lap   2 identified (a, k)          held-out 38.48%
+Pre-registered rule: S1 fittability parity FAILS (2 vs 4 identified; 6.23% > 1.5 x 2.21%);
+S2 no-extra-fragility PASSES (48.1 <= 1.5 x 38.5). **VERDICT: KEEP LAPLACIAN** -- and per the
+reframe addendum this is an input to the characterisation, not the end of the story.
+
+**THE CHARACTERISATION (what each form is FOR):**
+ 1. The fix stack lifted BOTH forms (L: 3->4 identified, 4.1->2.2% held-out; M: 1->2,
+    30.5->6.2%) but did NOT close the conditioning gap: the Laplacian remains the better
+    SEARCH vehicle by every fitting measure. Its advantage is structural (linearity in E,
+    condition number 2.4e3 vs 1.0e4), not an artifact the stack could fix.
+ 2. Misspecification costs are symmetric and SEVERE both ways (38-48% held-out): no form is a
+    safe wrong assumption. For FORWARD/intervention use, form correctness dominates -- and
+    real cortex says non-diffusive (36/36 subjects; hippocampal edge likewise). So the roles
+    split naturally: LAPLACIAN = the fitting vehicle; MOMI(-like) = the physical/forward model
+    for any counterfactual or stimulation-planning question.
+ 3. **a and k are identified in ALL FOUR cells** -- the local parameters survive even a wrong
+    coupling form at the fitting level, the synthetic mirror of study A's real-data result.
+    The biomarker track is form-robust; the network parameters (g, c1-c4) are not, in any cell.
+ 4. Momi's theoretical asset (breaking the c1*c2/c3*c4 degeneracy; 9/9 CRB) still does not
+    cash out in fits (c1-c4 identified in no cell). Information without findability, again.
+**OPEN (runs tonight):** the hybrid arm -- laplacian warm start -> momi refine -- tests whether
+the vehicle can hand over to the physical form at near-parity ("both"). Thresholds in the
+reframe addendum.
