@@ -69,3 +69,29 @@ for the CURRENT pipeline only.
 modality-wall study; expected ~2-3 h per cell under contention. Script:
 scripts/coupling_decision.py (generalises scripts/momi_findability.py; D2's npz is loaded,
 not re-run). torch seed 0; rng seed 1000 for restart perturbations, as in D2.
+
+
+REFRAME ADDENDUM (William, 2026-12-15 ~17:00, while cell 2 of 3 runs)
+------------------------------------------------------------------------
+The deliverable is REFRAMED from "pick a winner" to "understand the modelling truth and get
+the best system-ID tool" -- explicitly allowing the answer BOTH. The frozen switch rule above
+is still computed and reported (it was pre-registered and the cells are mid-flight), but it
+becomes ONE INPUT to a characterisation rather than the verdict itself. The characterisation
+must answer, per form: what it is FOR (fitting vehicle vs physical/forward model), where it
+fails (conditioning vs sign-correctness), and whether the roles can be SPLIT.
+
+NEW PRE-REGISTERED ARM -- the "both" hypothesis made testable (scripts/coupling_hybrid.py,
+thresholds fixed now, before it runs):
+  HYBRID: on the same 16 momi teachers, stage 1 fits a LAPLACIAN student (the well-conditioned
+  vehicle) with the fix stack for 150 iterations; stage 2 switches the student to MOMI,
+  initialised at stage 1's winning shared parameters (a, b, c1-c4, mu, k transfer; g restarts
+  at the momi g* -- g is not the same quantity across forms), and refines 150 iterations.
+  Total budget per restart (300 iters) matches D2, so the comparison is fair.
+    HYBRID USEFUL      >= D2's 2 identified AND held-out < D2's 6.23%.
+    BOTH-IS-THE-ANSWER >= 3 identified AND held-out <= 1.5 x the fix-stack lap->lap cell
+                       (= 3.32% on tonight's measured 2.21%): the physical form fitted to
+                       near-parity by riding the convenient form's conditioning.
+    HYBRID USELESS     neither; the two forms' optima are too far apart for a warm start,
+                       itself informative about the loss geometries.
+Already seen when this addendum was written: lap->lap with fix stack (held-out 2.21%), D2.
+NOT seen: cells LM, ML (running), and any hybrid fit.

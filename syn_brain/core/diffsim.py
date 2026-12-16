@@ -216,7 +216,7 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         hidden: int = 10, grad_warmup_ms: int | None = None, state0=None, return_state=False,
         coupling_mode: str = "laplacian", rest_base: dict | None = None, clip_stats: bool = False,
         selfterm_hold: bool = False, trace_substep: bool = False, dtype=torch.float64,
-        delay_interp: str = "linear"):
+        delay_interp: str = "linear", buffer_rate: int = 1):
     """Simulate every condition (x n_trials) and return EEG (S, n_trials, C, T).
 
     noise_scale = 0 gives a deterministic run (std_in then has no effect).
@@ -253,6 +253,15 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         raise ValueError(f"delay_interp must be 'linear' or 'cubic', got {delay_interp!r}")
     if delay_interp == "cubic" and integer_delays:
         raise ValueError("delay_interp='cubic' is meaningless with integer_delays=True")
+    # buffer_rate: delay-buffer updates per ms. 1 = the legacy 1 ms buffer (neurofe
+    # semantics, bit-identical); hidden/buffer_rate sub-steps run per buffer update, so the
+    # delayed coupling drive is held for 1/buffer_rate ms instead of a full ms. Added
+    # 2026-12-15 to test whether the mu-landscape ripple is buffer temporal quantisation.
+    if not (isinstance(buffer_rate, int) and buffer_rate >= 1 and hidden % buffer_rate == 0):
+        raise ValueError(f"buffer_rate must be a positive integer dividing hidden={hidden}, "
+                         f"got {buffer_rate!r}")
+    sub_blk = hidden // buffer_rate
+    DMAX = DELAYS_MAX * buffer_rate
     S, R, N, C = proto.n_cond, n_trials, net.n, net.c
     B = S * R
     gen = None
@@ -300,12 +309,12 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         momi_rest = vmax / (1 + torch.exp(r * (v0 - _nbr_rest)))
     else:
         momi_rest = 0.0
-    d = net.dist / mu                        # (N, N), or (B, N, N) if mu is per-row
+    d = net.dist / mu * buffer_rate          # delay in buffer slots; (B, N, N) if mu per-row
     if integer_delays:
         i0 = d.detach().floor().long()
         frac = None
     else:
-        i0 = d.detach().floor().long().clamp(max=DELAYS_MAX - 2)
+        i0 = d.detach().floor().long().clamp(max=DMAX - 2)
         frac = d - i0.to(dtype)                          # carries the gradient wrt mu
     if i0.dim() == 2:                                    # shared mu: expand as before
         i0b = i0.unsqueeze(0).expand(B, N, N)
@@ -323,14 +332,14 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
         # passing through the same samples. At the buffer edges the outer point is clamped
         # to its neighbour, degrading gracefully toward linear there.
         im1b = (i0b - 1).clamp(min=0)
-        i2b = (i1b + 1).clamp(max=DELAYS_MAX - 1)
+        i2b = (i1b + 1).clamp(max=DMAX - 1)
 
     ki = torch.tensor(np.repeat(proto.ki, R, axis=0), dtype=dtype).unsqueeze(-1)       # (B, N, 1)
     amp = torch.tensor(np.repeat(proto.amp, R), dtype=dtype).view(B, 1, 1)
 
     if state0 is None:
         x = torch.zeros((6, B, N, 1), dtype=dtype)       # P, E, I, Pv, Ev, Iv
-        hE = torch.zeros((B, N, DELAYS_MAX), dtype=dtype)
+        hE = torch.zeros((B, N, DMAX), dtype=dtype)
         if coupling_mode == "non_diffusive_centred":
             # Start at the isolated-node rest, which is what the centring reference S_bar is
             # defined against. Starting from zeros instead leaves the delay buffer BELOW the
@@ -363,7 +372,7 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
     stats = [0.0, 0] if clip_stats else None
     tr_c, tr_E, tracing = [], [], False
 
-    def step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp):
+    def step_block(P, E, I, Pv, Ev, Iv, hE, u_amp):
         Ed = delayed(hE)
         if coupling_mode == "laplacian":
             # Only the DELAYED neighbour sum is held per ms (it is a 1 ms-sampled history
@@ -400,7 +409,7 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
                 # the 1 ms hold destabilised (DECISIONS.md 2026-11-27).
                 Ed_rate = Ed_rate - s_bar
             held = (w_n * Ed_rate).sum(2, keepdim=True)
-        for _ in range(hidden):
+        for _ in range(sub_blk):
             if gen is not None:
                 noise = std_in * torch.randn((B, N, 1), generator=gen, dtype=dtype)
             else:
@@ -427,6 +436,11 @@ def run(theta: dict, net: Net, proto: Protocol, n_trials: int = 1, noise_seed: i
                                    Ev + dt * (A * a * rE_bd - 2 * a * Ev - a ** 2 * E),
                                    Iv + dt * (Bg * b * rI_bd - 2 * b * Iv - b ** 2 * I))
         hE = torch.cat([E, hE[:, :, :-1]], dim=2)
+        return P, E, I, Pv, Ev, Iv, hE
+
+    def step_ms(P, E, I, Pv, Ev, Iv, hE, u_amp):
+        for _blk in range(buffer_rate):
+            P, E, I, Pv, Ev, Iv, hE = step_block(P, E, I, Pv, Ev, Iv, hE, u_amp)
         return P, E, I, Pv, Ev, Iv, hE
 
     nograd = proto.warmup_ms if grad_warmup_ms is None else proto.warmup_ms - grad_warmup_ms
