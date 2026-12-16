@@ -2509,3 +2509,19 @@ reframe addendum this is an input to the characterisation, not the end of the st
 **OPEN (runs tonight):** the hybrid arm -- laplacian warm start -> momi refine -- tests whether
 the vehicle can hand over to the physical form at near-parity ("both"). Thresholds in the
 reframe addendum.
+
+### 2026-12-15 -- evening fill-ins while S1 runs: scalp split-half launched; H3 bridge measured (exploratory)
+
+**Scalp single-channel split-half** (scripts/scalp_splithalf.py, running): the control study A
+and the modality-wall prereg both declared missing. RELIABLE threshold identical to O1.
+Settles "reliable-but-different" vs "noise" for the O4 result, independent of MW attempt 2.
+
+**H3 bridge, EXPLORATORY (declared; partially circular -- same waveforms):** across 284 gated
+depth sessions / 29 subjects, per-subject Spearman of fitted parameters vs Momi-2025-style
+AUC decomposition at the fitted contact:
+    a vs early AUC (10-50 ms)        +0.175  p 9.5e-03
+    a vs late/early ratio            -0.317  p 6.6e-04
+    k vs late/early ratio            +0.254  p 4.1e-07
+Physically coherent: faster excitatory kinetics (higher a) <-> relatively less late/recurrent
+energy. The model-based parameters and the model-free early/late gradient framing describe the
+same axis of the waveform -- the natural bridge for any joint work with the dataset's authors.
