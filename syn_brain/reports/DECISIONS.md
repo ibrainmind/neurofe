@@ -2525,3 +2525,36 @@ AUC decomposition at the fitted contact:
 Physically coherent: faster excitatory kinetics (higher a) <-> relatively less late/recurrent
 energy. The model-based parameters and the model-free early/late gradient framing describe the
 same axis of the waveform -- the natural bridge for any joint work with the dataset's authors.
+
+### 2026-12-15 -- S1 OBSERVABILITY: the observer question answered -- INFORMATION-LIMITED from cortex alone; day wrap at server migration
+
+Pre-registration docs/s1_observability_prereg.txt executed as written. GATE S1-A PASSES
+(direct regime: a_hip 0.60% median / 5.96% worst, IDENTIFIED), so the verdicts stand:
+
+    regime    CRB(a_hip)   fitted a_hip (med/worst)   label
+    direct       2.91%        0.60% /   5.96%  ID     OBSERVABLE
+    cortical    20.65%       10.57% /  80.39%  --     INFORMATION-LIMITED  <- PRIMARY
+    scalp        1.15%*       5.43% / 124.67%  --     SEARCH-LIMITED
+    (* white-noise CRB flatters 185 channels; stated caveat)
+
+**THE ANSWER TO THE HU QUESTION, quantified:** with a single cortical stimulation site, the
+hidden hippocampal excitability is NOT recoverable from cortical contacts alone -- and the
+limit is INFORMATION (CRB 20.7% > the 10% bar), which no optimiser, prior, or iteration budget
+can fix. A contact inside the structure carries ~7x the information and makes recovery easy
+(0.6%). a_ctx is IDENTIFIED at 0.02-0.06% in every regime: adding a hidden structure does not
+damage the cortical measurement. Pre-declared follow-up for the negative: the DESIGN-TOOL
+question -- which multi-site montage makes a_hip observable from cortex-only sensors (the
+montage law says more sites illuminate more; this is its first subcortical application).
+**Consequence for S2:** the 249 real sessions WITH hippocampal contacts are regime (i) --
+OBSERVABLE -- so S2 (real-data hippocampal-a recovery with held-out contact prediction) is
+well-posed exactly as designed.
+
+**DAY WRAP (server migration).** Stopped cleanly: scalp split-half (chunk 0, resumes from
+zero), MW attempt 2, hybrid arm, edge-channels -- all queued in scripts/pending_runs.sh with
+frozen preregs; docs/MIGRATION.md has the copy/rebuild matrix (the 26 GB dataset and ~0.7 GB
+results/ are NOT in git), environment steps, and known old-machine paths. Verdicts delivered
+today: study A (a is a measurement; k is not; modality wall measured), MW attempt 1 NO USABLE
+FITS + attempt-2 fix validated in smoke, coupling KEEP-LAPLACIAN + role-split
+characterisation, mu-ripple INTRINSIC (4 mechanisms eliminated), S0 hippocampal edge
+non-diffusive + 72% reachability, S1 above, H3 bridge (a maps onto the early/late axis),
+edge-EEG axis opened (P9).
