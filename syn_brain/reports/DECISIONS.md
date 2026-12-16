@@ -2438,3 +2438,44 @@ relative node gains become shape-identified only; a is the target and is shape-b
 risk: ~30 linear nuisance DOF per session raises overfitting pressure, so M3 (split-half) is
 the load-bearing control -- high gate rate + low split-half reliability will be read as
 overfitting, in those words.
+
+### 2026-12-15 -- THE MU RIPPLE IS INTRINSIC: buffer quantisation refuted too; four mechanisms eliminated in one day
+
+William's directive: add a buffer-rate option and figure the ripple out; no obligation to
+neurofe semantics -- the goal is understanding the backprop framework itself.
+
+**The tool.** diffsim.run(buffer_rate=N): N delay-buffer updates per ms (storage AND hold).
+Rate 1 is bit-identical to the legacy 1 ms buffer (verified; 12 tests pass); rates 2/5/10
+self-consistent (rel. diffs 1.7e-4 -> 6.3e-5); the signal-level quantisation error of the 1 ms
+buffer is only ~3.4e-4 relative -- the buffer never corrupted the simulated physics.
+
+**P-BUF1/P-BUF2 (pre-stated): FAIL -- MECHANISM REFUTED.** The ripple is invariant to buffer
+rate in count (~45-52), spacing (1.7/1.9/2.6 ms of delay per seed -- teacher-dependent, which
+no fixed lattice produces) and prominence, even at rate 10 where buffer step = integration
+step.
+
+**Follow-up scans the same evening (all forward-only, logged):**
+ - No chaos: a 1e-9 mu perturbation yields ~6e-8 relative output change (bounded ~60x
+   amplification).
+ - The landscape is SMOOTH at every zoom level (201-pt scans at +-0.5% and +-0.04%: single
+   bowl, zero interior minima). The coarse scan's "deep minima" conflated local ripple with
+   global landscape variation: the LOCAL barrier height is ~0.04 relative loss (a 1.20-1.30x
+   window shows 3 minima of prominence 4.4e-2), which is what scan-init + restarts already
+   traverse. a and b landscapes are clean single bowls even at +-50%.
+ - Simple time-delay-estimation ambiguity also fails: the measured 1.7-2.6 ms periods
+   correspond to 400-600 Hz, and the waveform spectrum has nothing above ~60 Hz.
+
+**NET POSITION.** The mu ripple is a property of the CONTINUOUS delayed-feedback model, not of
+any implementation choice: eliminated tonight by direct experiment -- (1) linear-interpolation
+kinks (cubic, D1), (2) buffer temporal quantisation (buffer_rate), (3) numerical chaos
+(divergence test), (4) echo-autocorrelation ambiguity (spectrum). Surviving candidate, stated
+for a future session, testable by varying tract length and a: RESONANCE-COMB interaction --
+sweeping the loop delay slides the delayed-feedback system's resonance comb across its
+intrinsic-frequency harmonics (~57 Hz and up), modulating the evoked waveform with exactly the
+observed fine period. PRACTICAL CONSEQUENCE, unchanged but now grounded: no simulator upgrade
+removes the ripple; delay fitting needs basin placement (the mu-scan init) + restarts, which
+exist and work. buffer_rate stays as an integration-accuracy knob (default 1).
+
+**For the pitfalls paper (P3):** a complete arc in one day -- two plausible "fixes" built,
+tested, and refuted; the artifact reattributed from implementation to the estimation problem
+itself. Few cleaner demonstrations exist of why mechanism claims need the direct experiment.
